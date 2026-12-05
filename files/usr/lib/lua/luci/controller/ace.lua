@@ -688,10 +688,10 @@ end
 -- 不碰 TUN/路由/DNS；没有诊断库时返回空 rows，前端整卡隐藏。
 local QUALITY_DB = "/etc/ace/diag.db"
 local QUALITY_SITES = {
-	{ key = "youtube", label = "YouTube", color = "#3ddc84" },
-	{ key = "google",  label = "Google",  color = "#4cc9f0" },
-	{ key = "github",  label = "GitHub",  color = "#f4a259" },
-	{ key = "baidu",   label = "国内对照", color = "#8b8f98" },
+	{ key = "youtube", label = "YouTube", color = "#199d55" },
+	{ key = "google",  label = "Google",  color = "#0e86c0" },
+	{ key = "github",  label = "GitHub",  color = "#d97a1a" },
+	{ key = "baidu",   label = "国内对照", color = "#7a8089" },
 }
 
 function api_quality()

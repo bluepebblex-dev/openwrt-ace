@@ -6,18 +6,35 @@
 
 <style type="text/css">
 	.ace-wrap { max-width: 920px; margin: 0 auto; }
+
+	/* ===== 设计令牌（对照 Apple HIG 打磨）=====
+	   卡面用中性半透明 + 文字继承主题色：一套样式同时适配亮/暗外观，
+	   不自造 App 专属配色。状态文字亮色用深调（对比 ≥4.5:1），暗色自动换亮调。 */
+	.ace-wrap {
+		--ace-card: rgba(127,127,127,.07);
+		--ace-card-2: rgba(127,127,127,.11);
+		--ace-line: rgba(127,127,127,.17);
+		--ace-hairline: rgba(127,127,127,.14);
+		--ace-brand: #e8791e;
+		--ace-ok: #1e7a44; --ace-warn: #b4530a; --ace-bad: #c0362c;
+		--ace-r: 14px;
+	}
+	@media (prefers-color-scheme: dark) {
+		.ace-wrap { --ace-brand: #ff9a3c; --ace-ok: #3ddc84; --ace-warn: #ff9838; --ace-bad: #ff6b5e; }
+	}
+
+	/* 顶栏：品牌 + 版本 + 快捷入口 */
 	.ace-page { display: flex; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
 	.ace-page .tag { font-size: 11px; opacity: .6; }
-	/* 品牌区：桌面端同款图标 + 下方插件版本号（和桌面 App 的 图标/版本 排法一致） */
 	.ace-brand { display: flex; flex-direction: column; align-items: center; gap: 3px; }
 	.ace-logo { width: 56px; height: 56px; display: block; }
-	.ace-ver { font-size: 10.5px; opacity: .55; line-height: 1; }
+	.ace-ver { font-size: 10.5px; opacity: .55; line-height: 1; font-variant-numeric: tabular-nums; }
 
-	/* 协议快切 + 出口地区（桌面端首页同款布局） */
+	/* 协议快切 + 出口地区 */
 	.ace-pickers { display: flex; gap: 12px; margin-top: 16px; flex-wrap: wrap; justify-content: center; }
 	.ace-picker {
 		display: flex; align-items: center; gap: 10px; padding: 11px 16px;
-		background: rgba(127,127,127,.10); border: 1px solid rgba(127,127,127,.18);
+		background: var(--ace-card); border: 1px solid var(--ace-line);
 		border-radius: 12px; min-width: 280px; flex: 0 1 auto;
 	}
 	.ace-picker .ic { font-size: 15px; opacity: .8; }
@@ -32,13 +49,11 @@
 	}
 	.ace-picker .lbl { font-size: 10.5px; opacity: .55; letter-spacing: .3px; }
 
-	/* 星盘式连接控制台：深色仪表盘 + 刻度环 + 发光圆钮 */
+	/* ===== 星盘：刻度环 + 发光圆钮（签名元素，保持不变）===== */
 	.ace-dial {
 		position: relative; width: 100%; max-width: 432px; margin: 18px auto 0; padding: 4px 10px 12px;
 		border-radius: 26px; color: inherit;
-		/* 不铺底板：星盘直接落在 LuCI 页面背景上，刻度环自己撑起视觉 */
-		background: transparent;
-		border: 0;
+		background: transparent; border: 0;
 	}
 	.ace-hero { position: relative; width: 264px; height: 264px; margin: 4px auto 0; display: grid; place-items: center; }
 	.ace-hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -76,18 +91,16 @@
 	/* 星盘下方状态行 */
 	.ace-dialstate { display: flex; flex-direction: column; align-items: center; gap: 5px; margin-top: -4px; }
 	.ace-dialstate .line { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 650; letter-spacing: .3px; }
-	.ace-dialstate .dot { width: 9px; height: 9px; border-radius: 50%; background: #5a5f68; transition: .3s; }
-	.ace-dialstate.on .dot { background: #3ddc84; box-shadow: 0 0 0 4px rgba(61,220,132,.13), 0 0 12px rgba(61,220,132,.7); }
-	/* 出口不健康：连接态的绿灯改橙/红，并保持呼吸提示"还连着但走不动" */
-	.ace-dialstate.warn .dot { background: #ff9838; box-shadow: 0 0 0 4px rgba(255,152,56,.13), 0 0 12px rgba(255,152,56,.7); animation: acepulse 1.6s ease-in-out infinite; }
-	.ace-dialstate.bad .dot { background: #e24b4a; box-shadow: 0 0 0 4px rgba(226,75,74,.15), 0 0 12px rgba(226,75,74,.75); animation: acepulse 1s ease-in-out infinite; }
-	.ace-dialstate.busy .dot { background: #ff9838; box-shadow: 0 0 0 4px rgba(255,152,56,.13), 0 0 12px rgba(255,152,56,.6); animation: acepulse 1.1s ease-in-out infinite; }
+	.ace-dialstate .dot { width: 9px; height: 9px; border-radius: 50%; background: rgba(127,127,127,.55); transition: .3s; }
+	.ace-dialstate.on .dot { background: var(--ace-ok); box-shadow: 0 0 0 4px rgba(61,220,132,.13), 0 0 12px rgba(61,220,132,.5); }
+	.ace-dialstate.warn .dot { background: var(--ace-warn); box-shadow: 0 0 0 4px rgba(255,152,56,.13), 0 0 12px rgba(255,152,56,.55); animation: acepulse 1.6s ease-in-out infinite; }
+	.ace-dialstate.bad .dot { background: var(--ace-bad); box-shadow: 0 0 0 4px rgba(226,75,74,.15), 0 0 12px rgba(226,75,74,.6); animation: acepulse 1s ease-in-out infinite; }
+	.ace-dialstate.busy .dot { background: var(--ace-warn); box-shadow: 0 0 0 4px rgba(255,152,56,.13), 0 0 12px rgba(255,152,56,.5); animation: acepulse 1.1s ease-in-out infinite; }
 	@keyframes acepulse { 50% { opacity: .35; } }
-	.ace-dialstate .sub { font-size: 12px; color: #8b8f98; display: flex; align-items: center; gap: 7px; min-height: 17px; }
+	.ace-dialstate .sub { font-size: 12px; opacity: .62; display: flex; align-items: center; gap: 7px; min-height: 17px; }
 	.ace-dialstate .sub .sep { opacity: .35; }
 	.ace-dialstate .sub .ip { display: inline-flex; align-items: center; gap: 5px; }
 	.ace-dialstate .sub .ip svg { opacity: .5; }
-	/* 窄屏（手机打开 LuCI）：星盘整体缩放，别撑破布局 */
 	@media (max-width: 480px) {
 		.ace-hero { width: 220px; height: 220px; }
 		.ace-knob { width: 88px; height: 88px; }
@@ -96,78 +109,79 @@
 		.ace-dialstate .line { font-size: 16px; }
 	}
 
-	/* 信息卡行 */
-	.ace-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 24px; }
-	.ace-card {
-		display: flex; align-items: center; gap: 12px; padding: 13px 15px;
-		background: rgba(127,127,127,.10); border: 1px solid rgba(127,127,127,.16);
-		border-radius: 13px; min-width: 0;
+	/* 信息度量条：一行四格 hairline 分隔，等宽数字对齐（替代旧的四张 emoji 卡） */
+	.ace-metrics {
+		display: grid; grid-template-columns: repeat(4, 1fr);
+		margin-top: 22px; background: var(--ace-card);
+		border: 1px solid var(--ace-line); border-radius: var(--ace-r); overflow: hidden;
 	}
-	.ace-card .badge {
-		flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%;
-		background: rgba(46,125,82,.18); display: flex; align-items: center; justify-content: center;
-		font-size: 17px;
+	.ace-metrics .cell { padding: 13px 16px; border-left: 1px solid var(--ace-hairline); min-width: 0; }
+	.ace-metrics .cell:first-child { border-left: 0; }
+	.ace-metrics .k { font-size: 10.5px; opacity: .6; letter-spacing: .3px; }
+	.ace-metrics .v { font-size: 14.5px; font-weight: 600; margin-top: 3px; word-break: break-all; line-height: 1.35; font-variant-numeric: tabular-nums; }
+	.ace-metrics .v .flag { font-size: 16px; margin-right: 4px; }
+	@media (max-width: 640px) {
+		.ace-metrics { grid-template-columns: repeat(2, 1fr); }
+		.ace-metrics .cell:nth-child(3) { border-left: 0; }
+		.ace-metrics .cell:nth-child(n+3) { border-top: 1px solid var(--ace-hairline); }
 	}
-	.ace-card .k { font-size: 10.5px; opacity: .6; letter-spacing: .3px; }
-	.ace-card .v { font-size: 14.5px; font-weight: 600; margin-top: 2px; word-break: break-all; line-height: 1.3; }
-	/* 延迟热力条：绿(快)/橙(一般)/红(高)，宽度按延迟值映射，未连接时归零 */
+
+	/* 延迟热力条：绿(快)/橙(一般)/红(高) */
 	.ace-lat-bar { height: 4px; border-radius: 3px; background: rgba(127,127,127,.22); margin-top: 7px; overflow: hidden; }
 	.ace-lat-bar i { display: block; height: 100%; width: 0; border-radius: 3px; transition: width .5s ease, background .5s ease; }
-	.ace-lat-bar i.fast { background: #3ddc84; }
+	.ace-lat-bar i.fast { background: #2e9e5b; }
 	.ace-lat-bar i.mid  { background: #ff6700; }
 	.ace-lat-bar i.slow { background: #e24b4a; }
-	/* ACE 内存曲线：只统计 ace-engine / mihomo，不把系统内存算进来 */
-	.ace-mem {
-		margin-top: 12px; padding: 14px 20px 12px; border-radius: 20px;
-		background: linear-gradient(180deg, #121216 0%, #0d0d10 100%);
-		border: 1px solid rgba(255,255,255,.08); color: #cfd3da;
+
+	/* 数据面板统一卡面：内存 / 流量 / 探测 / 质量四块共用，不再铺深色渐变 */
+	.ace-mem, .ace-flow, .ace-probe, .ace-quality {
+		margin-top: 12px; background: var(--ace-card);
+		border: 1px solid var(--ace-line); border-radius: var(--ace-r);
+		padding: 14px 18px 12px;
 	}
 	.ace-mem-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-	.ace-mem-title { font-size: 14px; font-weight: 600; color: #e8eaee; }
-	.ace-mem-cur { font-size: 12px; color: #888; white-space: nowrap; }
+	.ace-mem-title { font-size: 14px; font-weight: 600; }
+	.ace-mem-cur { font-size: 12px; opacity: .55; white-space: nowrap; }
 	.ace-mem svg { width: 100%; height: 96px; display: block; }
-	.ace-mem-parts { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 8px; font-size: 11.5px; color: #888; }
+	.ace-mem-parts { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 8px; font-size: 11.5px; opacity: .55; }
 
-	/* 流量面板（网络流量图） */
-	.ace-flow {
-		margin-top: 12px; background: linear-gradient(180deg, #121216 0%, #0d0d10 100%);
-		border: 1px solid rgba(255,255,255,.08); border-radius: 20px; padding: 16px 20px 12px; color: #cfd3da;
-		box-shadow: 0 14px 40px rgba(0,0,0,.22);
-	}
+	/* 流量面板 */
+	.ace-flow { padding: 16px 20px 12px; }
 	.ace-flow-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-	.ace-flow-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #e8eaee; }
+	.ace-flow-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
 	.ace-flow-title svg { display: block; }
-	.ace-legend { display: flex; align-items: center; gap: 16px; font-size: 11.5px; color: #8b8f98; }
+	.ace-legend { display: flex; align-items: center; gap: 16px; font-size: 11.5px; opacity: .62; }
 	.ace-legend span { display: flex; align-items: center; gap: 6px; }
 	.ace-legend i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 	.ace-legend i.down { background: #ff9838; }
 	.ace-legend i.up { background: #f2687e; }
-	.ace-flow-vals { display: flex; margin-top: 18px; }
+	.ace-flow-vals { display: flex; margin-top: 14px; }
 	.ace-fv { flex: 1 1 50%; }
-	.ace-fv .k { font-size: 11px; color: #7b8089; }
-	.ace-fv .v { font-size: 20px; font-weight: 700; margin-top: 3px; letter-spacing: .2px; }
-	.ace-fv .v.down { color: #ff9838; }
-	.ace-fv .v.up { color: #f2687e; }
+	.ace-fv .k { font-size: 11px; opacity: .55; }
+	.ace-fv .v { font-size: 20px; font-weight: 700; margin-top: 3px; letter-spacing: .2px; font-variant-numeric: tabular-nums; }
+	.ace-fv .v.down { color: var(--ace-warn); }
+	.ace-fv .v.up { color: #d4506a; }
+	@media (prefers-color-scheme: dark) { .ace-fv .v.up { color: #f2687e; } }
 	.ace-flow-chart { position: relative; width: 100%; height: 150px; margin-top: 8px; }
 	.ace-flow-chart .grid { position: absolute; inset: 0; pointer-events: none; }
-	.ace-flow-chart .grid i { position: absolute; left: 0; right: 0; border-top: 1px dashed rgba(255,255,255,.055); }
+	.ace-flow-chart .grid i { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--ace-hairline); }
 	.ace-flow-chart .empty {
 		position: absolute; inset: 0; display: grid; place-items: center;
-		font-size: 12px; color: #5f646d; letter-spacing: .3px;
+		font-size: 12px; opacity: .5; letter-spacing: .3px;
 	}
-	.ace-fv .v.dim { color: #4b5057 !important; font-weight: 500; }
+	.ace-fv .v.dim { opacity: .4 !important; font-weight: 500; }
 	.ace-flow-chart canvas { display: block; width: 100%; height: 100%; }
-	.ace-flow-tot { display: flex; justify-content: space-between; font-size: 10.5px; color: #5f646d; margin-top: 2px; }
+	.ace-flow-tot { display: flex; justify-content: space-between; font-size: 10.5px; opacity: .5; margin-top: 2px; }
 
 	/* 链路卡片 + 瓶颈提示 */
 	.ace-link {
 		display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 12px 15px;
-		background: rgba(127,127,127,.10); border: 1px solid rgba(127,127,127,.16);
-		border-radius: 13px; min-width: 0;
+		background: var(--ace-card); border: 1px solid var(--ace-line);
+		border-radius: var(--ace-r); min-width: 0;
 	}
 	.ace-link .badge {
 		flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%;
-		background: rgba(74,124,192,.18); display: flex; align-items: center; justify-content: center;
+		background: rgba(74,124,192,.16); display: flex; align-items: center; justify-content: center;
 		font-size: 16px;
 	}
 	.ace-link .k { font-size: 10.5px; opacity: .6; letter-spacing: .3px; }
@@ -180,63 +194,60 @@
 	.ace-hint.ok { background: rgba(46,125,82,.10); border-color: rgba(46,125,82,.35); }
 	.ace-hint.slow { background: rgba(216,90,48,.10); border-color: rgba(216,90,48,.4); }
 
-	/* 出国连通性：一键测有没有「显示已连接但其实出不去」 */
-	.ace-probe {
-		margin-top: 12px; background: linear-gradient(180deg, #121216 0%, #0d0d10 100%);
-		border: 1px solid rgba(255,255,255,.08); border-radius: 20px; padding: 14px 18px 12px; color: #cfd3da;
-		box-shadow: 0 14px 40px rgba(0,0,0,.22);
-	}
+	/* 出国连通性探测 */
 	.ace-probe-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-	.ace-probe-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #e8eaee; }
-	.ace-probe-title .sub { font-size: 11px; font-weight: 400; color: #8b8f98; }
+	.ace-probe-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+	.ace-probe-title .sub { font-size: 11px; font-weight: 400; opacity: .55; }
 	.ace-probe-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(152px, 1fr)); gap: 8px; margin-top: 12px; }
 	.ace-probe-item {
 		display: flex; align-items: center; gap: 8px; min-width: 0; padding: 9px 11px;
-		background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.06); border-radius: 10px;
+		background: var(--ace-card-2); border: 1px solid var(--ace-line); border-radius: 10px;
 	}
-	.ace-probe-item .st { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: #5a5f68; }
-	.ace-probe-item.ok .st { background: #3ddc84; box-shadow: 0 0 9px rgba(61,220,132,.55); }
-	.ace-probe-item.bad .st { background: #f2687e; box-shadow: 0 0 9px rgba(242,104,126,.45); }
-	.ace-probe-item .nm { font-size: 12px; font-weight: 600; color: #e8eaee; white-space: nowrap; }
-	.ace-probe-item .dt { margin-left: auto; font-size: 11px; color: #8b8f98; font-variant-numeric: tabular-nums; text-align: right; }
-	.ace-probe-item .dt .tls { display: block; font-size: 10px; color: #6f7480; }
-	.ace-probe-item .dt .tls.slow { color: #ff9838; }
-	.ace-probe-foot { margin-top: 10px; font-size: 11.5px; line-height: 1.55; color: #7b8089; }
+	.ace-probe-item .st { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: rgba(127,127,127,.55); }
+	.ace-probe-item.ok .st { background: #2e9e5b; box-shadow: 0 0 9px rgba(61,220,132,.45); }
+	.ace-probe-item.bad .st { background: #e24b4a; box-shadow: 0 0 9px rgba(242,104,126,.4); }
+	.ace-probe-item .nm { font-size: 12px; font-weight: 600; white-space: nowrap; }
+	.ace-probe-item .dt { margin-left: auto; font-size: 11px; opacity: .65; font-variant-numeric: tabular-nums; text-align: right; }
+	.ace-probe-item .dt .tls { display: block; font-size: 10px; opacity: .8; }
+	.ace-probe-item .dt .tls.slow { opacity: 1; color: var(--ace-warn); }
+	.ace-probe-foot { margin-top: 10px; font-size: 11.5px; line-height: 1.55; opacity: .7; }
 	.ace-probe-foot .verdict { font-weight: 600; }
-	.ace-probe-foot .verdict.ok { color: #3ddc84; }
-	.ace-probe-foot .verdict.bad { color: #f2687e; }
-	.ace-probe-foot .verdict.warn { color: #ff9838; }
+	.ace-probe-foot .verdict.ok { color: var(--ace-ok); }
+	.ace-probe-foot .verdict.bad { color: var(--ace-bad); }
+	.ace-probe-foot .verdict.warn { color: var(--ace-warn); }
 
-	/* 24h 网络质量曲线（diag.db 每 30 分钟采样，只读） */
-	.ace-quality {
-		margin-top: 12px; background: linear-gradient(180deg, #121216 0%, #0d0d10 100%);
-		border: 1px solid rgba(255,255,255,.08); border-radius: 20px; padding: 14px 18px 10px; color: #cfd3da;
-		box-shadow: 0 14px 40px rgba(0,0,0,.22);
-	}
+	/* 24h 网络质量曲线 */
 	.ace-quality-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-	.ace-quality-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #e8eaee; }
-	.ace-quality-title .sub { font-size: 11px; font-weight: 400; color: #8b8f98; }
+	.ace-quality-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+	.ace-quality-title .sub { font-size: 11px; font-weight: 400; opacity: .55; }
 	.ace-quality-legend { display: flex; gap: 12px; flex-wrap: wrap; }
-	.ace-quality-legend span { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: #8b8f98; }
+	.ace-quality-legend span { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; opacity: .62; }
 	.ace-quality-legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
 	.ace-quality-legend i.swatch { width: 12px; height: 10px; border-radius: 2px; opacity: .9; }
 	.ace-quality svg { display: block; width: 100%; height: auto; margin-top: 8px; }
-	.ace-quality-foot { margin-top: 6px; font-size: 11.5px; line-height: 1.55; color: #7b8089; }
+	.ace-quality-foot { margin-top: 6px; font-size: 11.5px; line-height: 1.55; opacity: .7; }
 	.ace-quality-foot .anom { display: inline-block; margin-top: 2px; }
 	.ace-quality-foot .anom b { font-weight: 600; }
 
-	/* 流量走势（渐变面积图，见 .ace-flow-chart） */
-
 	/* 诊断结果 */
-	.ace-diag { margin-top: 12px; border: 1px solid rgba(127,127,127,.18); border-radius: 12px; overflow: hidden; }
+	.ace-diag { margin-top: 12px; border: 1px solid var(--ace-line); border-radius: 12px; overflow: hidden; }
 	.ace-diag .row { display: flex; gap: 11px; padding: 9px 14px; font-size: 12px; line-height: 1.45; }
-	.ace-diag .row + .row { border-top: 1px solid rgba(127,127,127,.12); }
+	.ace-diag .row + .row { border-top: 1px solid var(--ace-hairline); }
 	.ace-diag .dot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; margin-top: 4px; background: #2e7d52; }
 	.ace-diag .row.bad .dot { background: #d85a30; }
 	.ace-diag .lb { font-weight: 600; min-width: 108px; }
 	.ace-diag .dt { opacity: .72; word-break: break-all; }
 
+	/* 日志折叠区：低频信息收起来，页面焦点留给状态 */
 	.ace-log-head { display: flex; align-items: center; justify-content: space-between; margin: 22px 0 8px; }
+	.ace-logfold summary {
+		cursor: pointer; font-size: 12px; opacity: .65; user-select: none; list-style: none;
+		display: flex; align-items: center; gap: 6px; padding: 4px 0;
+	}
+	.ace-logfold summary::-webkit-details-marker { display: none; }
+	.ace-logfold summary::before { content: '▸'; display: inline-block; transition: transform .15s; font-size: 11px; }
+	.ace-logfold[open] summary::before { transform: rotate(90deg); }
+	.ace-logfold[open] summary { margin-bottom: 6px; }
 	.ace-log {
 		background: #0d1117; color: #c9d1d9; border-radius: 12px; padding: 12px 14px;
 		font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px;
@@ -271,7 +282,6 @@
 
 	<div class="ace-pickers">
 		<label class="ace-picker">
-			<span class="ic">🛡</span>
 			<select id="f-proto">
 				<option value="awg">AWG · AmneziaWG（抗封锁最好）</option>
 				<option value="wg">WG · WireGuard（更快）</option>
@@ -282,7 +292,6 @@
 			</select>
 		</label>
 		<label class="ace-picker" id="exitPicker" style="display:none">
-			<span class="ic">🌍</span>
 			<span>
 				<span class="lbl">VPN Gate 出口</span><br>
 				<select id="f-region"></select>
@@ -309,26 +318,14 @@
 		</div>
 	</div>
 
-	<div class="ace-cards">
-		<div class="ace-card">
-			<div class="badge">📡</div>
-			<div><div class="k">本机 IP</div><div class="v" id="cLan">—</div></div>
+	<div class="ace-metrics">
+		<div class="cell"><div class="k">本机 IP</div><div class="v" id="cLan">—</div></div>
+		<div class="cell"><div class="k">国家/地区</div><div class="v"><span class="flag" id="cFlag">🌐</span><span id="cCountry">—</span></div></div>
+		<div class="cell">
+			<div class="k">延迟</div><div class="v" id="cLatency">—</div>
+			<div class="ace-lat-bar"><i id="cLatBar"></i></div>
 		</div>
-		<div class="ace-card">
-			<div class="badge" id="cFlag">🌐</div>
-			<div><div class="k">国家/地区</div><div class="v" id="cCountry">—</div></div>
-		</div>
-		<div class="ace-card ace-latency-card">
-			<div class="badge">⏱</div>
-			<div style="min-width:0;flex:1">
-				<div class="k">延迟</div><div class="v" id="cLatency">—</div>
-				<div class="ace-lat-bar"><i id="cLatBar"></i></div>
-			</div>
-		</div>
-		<div class="ace-card">
-			<div class="badge">🔌</div>
-			<div><div class="k">出口 IP</div><div class="v" id="cExit">—</div></div>
-		</div>
+		<div class="cell"><div class="k">出口 IP</div><div class="v" id="cExit">—</div></div>
 	</div>
 
 	<div class="ace-mem">
@@ -347,7 +344,7 @@
 
 	<div class="ace-probe">
 		<div class="ace-probe-head">
-			<div class="ace-probe-title">🚀 出国连通性 <span class="sub">「已连接」不等于真能出国，点一下验证</span></div>
+			<div class="ace-probe-title">出国连通性 <span class="sub">「已连接」不等于真能出国，点一下验证</span></div>
 			<button class="btn cbi-button" id="probeBtn" onclick="aceProbe()">一键测</button>
 		</div>
 		<div class="ace-probe-grid" id="probeGrid">
@@ -361,7 +358,7 @@
 
 	<div class="ace-quality" id="qualityCard" style="display:none">
 		<div class="ace-quality-head">
-			<div class="ace-quality-title">📈 24h 网络质量 <span class="sub">每 30 分钟自动采样，看趋势不看单点</span></div>
+			<div class="ace-quality-title">24h 网络质量 <span class="sub">每 30 分钟自动采样，看趋势不看单点</span></div>
 			<div class="ace-quality-legend" id="qualityLegend"></div>
 		</div>
 		<svg id="qualitySvg" viewBox="0 0 600 180" preserveAspectRatio="none" aria-label="24 小时网络质量曲线"></svg>
@@ -369,7 +366,6 @@
 	</div>
 
 	<div class="ace-link" id="linkCard">
-		<div class="badge">⛓</div>
 		<div style="min-width:0;flex:1">
 			<div class="k">当前链路</div>
 			<div class="v" id="linkChain">—</div>
@@ -411,8 +407,11 @@
 			<a class="btn cbi-button" href="<%=url('admin/services/ace/settings')%>">设置</a>
 		</div>
 	</div>
-	<div class="ace-diag" id="diagBox" style="display:none"></div>
-	<div class="ace-log" id="log">（加载中…）</div>
+	<details class="ace-logfold" open>
+		<summary>日志内容</summary>
+		<div class="ace-diag" id="diagBox" style="display:none"></div>
+		<div class="ace-log" id="log">（加载中…）</div>
+	</details>
 
 	<div class="ace-note">
 		连接后整个局域网的流量会经由 WARP 出口；开启 OpenVPN 出口时再经 VPN Gate 公共节点，出口国家更可控但速度更慢。
@@ -548,6 +547,15 @@ var RING_FLOW = [255, 103, 0], ringFlowAng = -Math.PI / 2, ringFlowLast = 0;
 
 function ringRgba(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
 
+/* 主题自适应墨色：取 .ace-wrap 的正文色（继承 LuCI 主题），按 alpha 生成画布线条色。
+   亮色主题得到深色网格线、暗色主题得到浅色网格线，画布不再固定白系。 */
+function aceInk(alpha) {
+	var el = document.querySelector('.ace-wrap') || document.body;
+	var m = getComputedStyle(el).color.match(/\d+/g);
+	var r = m ? +m[0] : 128, g = m ? +m[1] : 128, b = m ? +m[2] : 128;
+	return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+}
+
 function ringFit() {
 	if (!ringCtx) return;
 	var box = ringCanvas.parentElement.getBoundingClientRect();
@@ -606,9 +614,9 @@ function ringDraw(ts) {
 		var x1 = ringCX + RING_COS[i] * inn, y1 = ringCY + RING_SIN[i] * inn;
 		var x2 = ringCX + RING_COS[i] * outer, y2 = ringCY + RING_SIN[i] * outer;
 
-		/* 未连接时给一圈极暗底噪，环的轮廓还在，但不抢眼 */
+		/* 未连接时给一圈极淡底噪，环的轮廓还在，但不抢眼 */
 		if (ringState === 'off') {
-			ringCtx.strokeStyle = 'rgba(255,255,255,.09)';
+			ringCtx.strokeStyle = aceInk(.14);
 			ringCtx.lineWidth = 1.6;
 			ringCtx.beginPath();
 			ringCtx.moveTo(ringCX + RING_COS[i] * inner, ringCY + RING_SIN[i] * inner);
@@ -646,14 +654,14 @@ function ringDraw(ts) {
 		ringCtx.beginPath(); ringCtx.arc(ringCX, ringCY, rr, 0, Math.PI * 2); ringCtx.stroke();
 	} else if (busy) {
 		var prog = (ringSwing / (Math.PI * 2)) % 1;
-		ringCtx.strokeStyle = 'rgba(255,255,255,.07)';
+		ringCtx.strokeStyle = aceInk(.12);
 		ringCtx.lineWidth = 1.6;
 		ringCtx.beginPath(); ringCtx.arc(ringCX, ringCY, rr, 0, Math.PI * 2); ringCtx.stroke();
 		ringCtx.strokeStyle = ringRgba(RING_OFF, 0.85);
 		ringCtx.lineWidth = 2.2;
 		ringCtx.beginPath(); ringCtx.arc(ringCX, ringCY, rr, -Math.PI / 2, -Math.PI / 2 + prog * Math.PI * 2); ringCtx.stroke();
 	} else {
-		ringCtx.strokeStyle = 'rgba(255,255,255,.06)';
+		ringCtx.strokeStyle = aceInk(.10);
 		ringCtx.lineWidth = 1.4;
 		ringCtx.beginPath(); ringCtx.arc(ringCX, ringCY, rr, 0, Math.PI * 2); ringCtx.stroke();
 	}
@@ -1319,14 +1327,14 @@ function aceQualitySvg(d) {
 	for (i = 0; i <= 4; i++) {
 		var ms = maxMs * i / 4;
 		var y = Y(ms);
-		s += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="rgba(255,255,255,.07)"/>';
+		s += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="' + aceInk(.10) + '"/>';
 		var lab = ms >= 1000 ? (ms / 1000).toFixed(ms % 1000 ? 1 : 0) + 's' : ms + 'ms';
-		s += '<text x="' + (padL - 6) + '" y="' + (+y + 3) + '" text-anchor="end" font-size="9" fill="#6f7480">' + lab + '</text>';
+		s += '<text x="' + (padL - 6) + '" y="' + (+y + 3) + '" text-anchor="end" font-size="9" fill="' + aceInk(.55) + '">' + lab + '</text>';
 	}
 	/* 时间刻度：每 6 小时 */
 	for (i = 0; i <= 4; i++) {
 		var t = t0 + 86400 * i / 4;
-		s += '<text x="' + X(t) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="9" fill="#6f7480">' + hhmm(t) + '</text>';
+		s += '<text x="' + X(t) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="9" fill="' + aceInk(.55) + '">' + hhmm(t) + '</text>';
 	}
 	/* 各站折线 + 采样点 */
 	for (i = 0; i < d.sites.length; i++) {
@@ -1341,7 +1349,7 @@ function aceQualitySvg(d) {
 		}).join(' ');
 		s += '<path d="' + path + '" fill="none" stroke="' + site.color + '" stroke-width="1.8" stroke-linejoin="round" opacity=".92"/>';
 		for (var k = 0; k < pts.length; k++) {
-			s += '<circle cx="' + X(pts[k].ts) + '" cy="' + Y(pts[k].ms) + '" r="2.4" fill="' + site.color + '" stroke="#0d0d10" stroke-width="1"/>';
+			s += '<circle cx="' + X(pts[k].ts) + '" cy="' + Y(pts[k].ms) + '" r="2.4" fill="' + site.color + '" stroke="none" stroke-width="1"/>';
 		}
 	}
 	s += '</svg>';

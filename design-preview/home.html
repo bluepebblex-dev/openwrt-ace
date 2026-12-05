@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ACE · 首页（重设计稿）</title>
+<style>
+/* ============ Token 系统 ============ */
+:root {
+  --bg: #F5F5F7;
+  --surface: #FFFFFF;
+  --surface-2: #FBFBFD;
+  --text: #1D1D1F;
+  --text-2: #6E6E73;       /* 4.7:1 on white */
+  --text-3: #A1A1A6;       /* 仅大号/图形辅助，不用于正文 */
+  --separator: rgba(0,0,0,.09);
+  --fill: rgba(0,0,0,.05);
+  --accent: #C25E0A;       /* 白字 4.9:1 */
+  --accent-soft: #E8791E;
+  --ok: #1E8A4C;           /* 4.6:1 */
+  --ok-bright: #34C759;
+  --warn: #B4530A;
+  --bad: #C0362C;
+  --ring-off: rgba(0,0,0,.22);
+  --ring-on: #2E9E5B;
+  --shadow: 0 1px 3px rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.05);
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1C1C1E;
+    --surface: #2C2C2E;
+    --surface-2: #242426;
+    --text: #F5F5F7;
+    --text-2: #98989D;     /* 4.6:1 on #2C2C2E */
+    --text-3: #636366;
+    --separator: rgba(255,255,255,.12);
+    --fill: rgba(255,255,255,.08);
+    --accent: #FF9A3C;
+    --accent-soft: #FF9A3C;
+    --ok: #4CD07D;
+    --ok-bright: #34C759;
+    --warn: #FFAB40;
+    --bad: #FF6961;
+    --ring-off: rgba(255,255,255,.22);
+    --ring-on: #3DDC84;
+    --shadow: 0 1px 3px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.3);
+  }
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  background: var(--bg); color: var(--text);
+  font-size: 13.5px; line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 760px; margin: 0 auto; padding: 28px 20px 60px; }
+
+/* ============ 头部：品牌 + 状态胶囊 ============ */
+.head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 26px; }
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-mark {
+  width: 44px; height: 44px; border-radius: 11px;
+  background: linear-gradient(160deg, #FFA14E 0%, #E8791E 55%, #C25E0A 100%);
+  display: grid; place-items: center; color: #fff;
+  box-shadow: 0 2px 8px rgba(200,99,16,.35);
+}
+.brand-name { font-size: 19px; font-weight: 700; letter-spacing: .2px; }
+.brand-ver { font-size: 11.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.status-pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+  background: var(--surface); border: 1px solid var(--separator); box-shadow: var(--shadow);
+}
+.status-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ring-on); }
+.status-pill .pill-sub { font-weight: 400; color: var(--text-2); }
+
+/* ============ 星盘（签名元素） ============ */
+.dial { display: flex; flex-direction: column; align-items: center; margin: 8px 0 26px; }
+.hero { position: relative; width: 260px; height: 260px; display: grid; place-items: center; }
+.hero svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.knob {
+  position: relative; z-index: 2; width: 116px; height: 116px; border-radius: 50%; border: 0; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+  font-family: inherit; color: #fff; font-size: 13px; font-weight: 600; letter-spacing: 1px;
+  background: radial-gradient(circle at 34% 26%, #FFB765 0%, #E8791E 48%, #B45709 100%);
+  box-shadow: 0 10px 28px rgba(200,99,16,.32);
+  transition: transform .16s ease;
+}
+.knob:hover { transform: scale(1.03); }
+.knob:active { transform: scale(.96); }
+.knob:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+.knob.on {
+  background: radial-gradient(circle at 34% 26%, #2E9E5B 0%, #1E7C42 55%, #14602F 100%);
+  box-shadow: 0 10px 28px rgba(30,140,76,.35);
+}
+.knob svg { width: 22px; height: 22px; }
+.state-line { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 650; margin-top: 6px; }
+.state-line .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ring-on); }
+.state-sub { font-size: 12px; color: var(--text-2); margin-top: 4px; display: flex; gap: 8px; align-items: center; }
+.state-sub .sep { opacity: .4; }
+.state-sub .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+/* ============ 分组卡 ============ */
+.card {
+  background: var(--surface); border-radius: 14px; box-shadow: var(--shadow);
+  padding: 16px 20px; margin-top: 14px;
+}
+.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.card-title { font-size: 14.5px; font-weight: 600; }
+.card-sub { font-size: 11.5px; color: var(--text-2); font-weight: 400; }
+.card-foot { margin-top: 10px; font-size: 11.5px; color: var(--text-2); line-height: 1.6; }
+
+/* 线路选择 */
+.route-rows .row {
+  display: flex; align-items: center; gap: 14px; padding: 9px 0; min-height: 44px;
+}
+.route-rows .row + .row { border-top: 1px solid var(--separator); }
+.route-rows .lbl { font-size: 13.5px; font-weight: 500; flex: 0 0 auto; }
+.route-rows .lbl .cap { display: block; font-size: 11px; color: var(--text-2); font-weight: 400; margin-top: 1px; }
+.route-rows .ctl { margin-left: auto; }
+select.picker {
+  appearance: none; -webkit-appearance: none;
+  font: inherit; font-weight: 600; color: var(--text);
+  background: var(--fill); border: 1px solid var(--separator); border-radius: 9px;
+  padding: 7px 34px 7px 12px; cursor: pointer; min-width: 220px;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' stroke='%23888' stroke-width='1.6' fill='none' stroke-linecap='round'/></svg>");
+  background-repeat: no-repeat; background-position: right 12px center;
+}
+select.picker:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 度量条：一行四格，hairline 分隔 */
+.metrics { display: grid; grid-template-columns: repeat(4, 1fr); }
+.metrics .cell { padding: 12px 16px; min-width: 0; }
+.metrics .cell + .cell { border-left: 1px solid var(--separator); }
+.metrics .k { font-size: 11px; color: var(--text-2); letter-spacing: .3px; }
+.metrics .v { font-size: 14px; font-weight: 600; margin-top: 3px; font-variant-numeric: tabular-nums; word-break: break-all; }
+.metrics .v .mono { font-family: var(--mono); font-size: 13px; }
+.lat-bar { height: 4px; border-radius: 2px; background: var(--fill); margin-top: 7px; overflow: hidden; }
+.lat-bar i { display: block; height: 100%; width: 31%; background: var(--ok-bright); border-radius: 2px; }
+@media (max-width: 560px) {
+  .metrics { grid-template-columns: repeat(2, 1fr); }
+  .metrics .cell:nth-child(3) { border-left: 0; }
+  .metrics .cell:nth-child(n+3) { border-top: 1px solid var(--separator); }
+}
+
+/* 图表区 */
+.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+@media (max-width: 640px) { .charts { grid-template-columns: 1fr; } }
+.charts .card { margin-top: 0; }
+.legend { display: flex; gap: 14px; font-size: 11.5px; color: var(--text-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.chart-svg { width: 100%; height: auto; display: block; }
+.flow-vals { display: flex; gap: 28px; margin-bottom: 8px; }
+.flow-vals .k { font-size: 11px; color: var(--text-2); }
+.flow-vals .v { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.flow-vals .v.down { color: var(--accent-soft); }
+.flow-vals .v.up { color: #D45B74; }
+.axis-t { font-size: 9.5px; fill: var(--text-3); font-family: var(--mono); }
+.grid-line { stroke: var(--separator); stroke-width: 1; }
+
+/* 一键测 */
+.probe-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+@media (max-width: 480px) { .probe-grid { grid-template-columns: 1fr; } }
+.probe-item {
+  display: flex; align-items: center; gap: 9px; padding: 10px 13px;
+  background: var(--surface-2); border: 1px solid var(--separator); border-radius: 10px;
+}
+.probe-item .st { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
+.probe-item.ok .st { background: var(--ok-bright); }
+.probe-item.bad .st { background: var(--bad); }
+.probe-item .nm { font-size: 12.5px; font-weight: 600; }
+.probe-item .dt { margin-left: auto; font-size: 11.5px; color: var(--text-2); font-variant-numeric: tabular-nums; font-family: var(--mono); text-align: right; }
+.verdict { font-weight: 600; }
+.verdict.ok { color: var(--ok); }
+.btn {
+  font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  padding: 6px 14px; border-radius: 8px; border: 1px solid var(--separator);
+  background: var(--fill); color: var(--text);
+}
+.btn:hover { background: rgba(0,0,0,.09); }
+@media (prefers-color-scheme: dark) { .btn:hover { background: rgba(255,255,255,.14); } }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* 链路 */
+.link-row { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.link-row .k { font-size: 11px; color: var(--text-2); flex: 0 0 64px; }
+.link-row .v { font-size: 13px; font-weight: 600; font-family: var(--mono); word-break: break-all; }
+
+/* 日志折叠 */
+details.log summary {
+  cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between;
+  font-size: 14.5px; font-weight: 600; user-select: none;
+}
+details.log summary::-webkit-details-marker { display: none; }
+details.log summary .chev { transition: transform .18s ease; color: var(--text-2); }
+details.log[open] summary .chev { transform: rotate(90deg); }
+details.log summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+.logbox {
+  margin-top: 12px; background: var(--surface-2); border: 1px solid var(--separator); border-radius: 10px;
+  padding: 12px 14px; font-family: var(--mono); font-size: 11.5px; line-height: 1.6;
+  color: var(--text-2); height: 180px; overflow: auto; white-space: pre-wrap; word-break: break-all;
+}
+.note { margin-top: 16px; font-size: 12px; color: var(--text-2); line-height: 1.7; }
+
+@media (prefers-reduced-motion: reduce) {
+  .knob, .knob:hover, .knob:active { transition: none; transform: none; }
+  .pulse { animation: none !important; }
+}
+.pulse { animation: pulse 2.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .55; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 头部 -->
+  <div class="head">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z" fill="currentColor" stroke="none"/></svg>
+      </div>
+      <div>
+        <div class="brand-name">ACE</div>
+        <div class="brand-ver">v1.21.0</div>
+      </div>
+    </div>
+    <div class="status-pill">
+      <span class="dot"></span> 已连接 <span class="pill-sub">· 日本 · 1:42:07</span>
+    </div>
+  </div>
+
+  <!-- 星盘（签名元素） -->
+  <div class="dial">
+    <div class="hero">
+      <svg viewBox="0 0 260 260" aria-hidden="true" id="ring"></svg>
+      <button class="knob on" id="knob" aria-label="断开连接">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.4 6.4a8 8 0 1 0 11.2 0"/></svg>
+        <span id="knobText">断开</span>
+      </button>
+    </div>
+    <div class="state-line"><span class="dot pulse"></span><span id="stateText">已连接</span></div>
+    <div class="state-sub">
+      <span class="mono">JP · 132ms</span><span class="sep">·</span>
+      <span class="mono" id="clock">1:42:07</span><span class="sep">·</span>
+      <span>出口通畅</span>
+    </div>
+  </div>
+
+  <!-- 线路 -->
+  <div class="card">
+    <div class="card-head">
+      <span class="card-title">线路</span>
+      <span class="card-sub">改动立即保存，已连接时约 10–20 秒重建隧道</span>
+    </div>
+    <div class="route-rows">
+      <div class="row">
+        <span class="lbl">底层协议<span class="cap">WARP 系承载，抗封锁优先</span></span>
+        <span class="ctl">
+          <select class="picker" aria-label="底层协议">
+            <option selected>AWG · AmneziaWG（抗封锁最好）</option>
+            <option>WG · WireGuard（更快）</option>
+            <option>WARP-in-WARP（双层链式）</option>
+            <option>MASQUE H3（QUIC）</option>
+          </select>
+        </span>
+      </div>
+      <div class="row">
+        <span class="lbl">出口地区<span class="cap">VPN Gate 公共节点，🏠 为家宽</span></span>
+        <span class="ctl">
+          <select class="picker" aria-label="出口地区">
+            <option selected>07 · 🇯🇵 日本 · 132ms</option>
+            <option>02 · 🇰🇷 韩国 · ~210ms</option>
+            <option>00 · 自动</option>
+          </select>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 度量条 -->
+  <div class="card" style="padding:0; overflow:hidden">
+    <div class="metrics">
+      <div class="cell"><div class="k">本机 IP</div><div class="v mono">192.168.50.1</div></div>
+      <div class="cell"><div class="k">国家 / 地区</div><div class="v">🇯🇵 日本 · NRT</div></div>
+      <div class="cell"><div class="k">延迟</div><div class="v">132 ms<div class="lat-bar"><i></i></div></div></div>
+      <div class="cell"><div class="k">出口 IP</div><div class="v mono">45.14.28.117</div></div>
+    </div>
+  </div>
+
+  <!-- 双图 -->
+  <div class="charts">
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">实时流量</span>
+        <span class="legend"><span><i style="background:var(--accent-soft)"></i>下载</span><span><i style="background:#D45B74"></i>上传</span></span>
+      </div>
+      <div class="flow-vals">
+        <div><div class="k">下载速度</div><div class="v down">8.4 MB/s</div></div>
+        <div><div class="k">上传速度</div><div class="v up">1.2 MB/s</div></div>
+      </div>
+      <svg class="chart-svg" viewBox="0 0 320 96" role="img" aria-label="实时流量曲线">
+        <line class="grid-line" x1="0" y1="24" x2="320" y2="24"/>
+        <line class="grid-line" x1="0" y1="48" x2="320" y2="48"/>
+        <line class="grid-line" x1="0" y1="72" x2="320" y2="72"/>
+        <defs>
+          <linearGradient id="gd" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#FF9838" stop-opacity=".45"/><stop offset="1" stop-color="#FF9838" stop-opacity=".02"/>
+          </linearGradient>
+          <linearGradient id="gu" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#F2687E" stop-opacity=".4"/><stop offset="1" stop-color="#F2687E" stop-opacity=".02"/>
+          </linearGradient>
+        </defs>
+        <path d="M0,78 C20,70 35,62 55,58 C80,52 95,40 120,44 C145,48 160,30 185,26 C210,22 225,34 250,30 C275,26 295,38 320,34 L320,92 L0,92 Z" fill="url(#gd)"/>
+        <path d="M0,78 C20,70 35,62 55,58 C80,52 95,40 120,44 C145,48 160,30 185,26 C210,22 225,34 250,30 C275,26 295,38 320,34" fill="none" stroke="#FF9838" stroke-width="1.6"/>
+        <path d="M0,86 C25,84 45,80 70,81 C100,82 130,76 160,74 C190,72 220,75 250,73 C280,71 300,74 320,72 L320,92 L0,92 Z" fill="url(#gu)"/>
+        <path d="M0,86 C25,84 45,80 70,81 C100,82 130,76 160,74 C190,72 220,75 250,73 C280,71 300,74 320,72" fill="none" stroke="#F2687E" stroke-width="1.4"/>
+        <text class="axis-t" x="2" y="94">-60s</text><text class="axis-t" x="298" y="94">now</text>
+      </svg>
+      <div class="card-foot">累计 ↓ 3.2 GB · ↑ 410 MB</div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">ACE 内存 · 24h</span>
+        <span class="card-sub">核心+guard+connect</span>
+      </div>
+      <div class="flow-vals">
+        <div><div class="k">当前占用</div><div class="v">68.4 MB</div></div>
+        <div><div class="k">占系统</div><div class="v" style="font-size:20px">6.2%</div></div>
+      </div>
+      <svg class="chart-svg" viewBox="0 0 320 96" role="img" aria-label="ACE 内存占用曲线">
+        <line class="grid-line" x1="0" y1="28" x2="320" y2="28"/>
+        <line class="grid-line" x1="0" y1="62" x2="320" y2="62"/>
+        <defs><linearGradient id="gm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E8791E" stop-opacity=".22"/><stop offset="1" stop-color="#E8791E" stop-opacity=".02"/></linearGradient></defs>
+        <path d="M0,72 C30,70 50,64 80,66 C110,68 130,58 160,56 C190,54 210,60 240,58 C270,56 295,50 320,52 L320,92 L0,92 Z" fill="url(#gm)"/>
+        <path d="M0,72 C30,70 50,64 80,66 C110,68 130,58 160,56 C190,54 210,60 240,58 C270,56 295,50 320,52" fill="none" stroke="#E8791E" stroke-width="1.8"/>
+        <text class="axis-t" x="2" y="94">-24h</text><text class="axis-t" x="298" y="94">now</text>
+      </svg>
+      <div class="card-foot">核心 41.2 · guard 12.6 · connect 14.6 MB</div>
+    </div>
+  </div>
+
+  <!-- 一键测 -->
+  <div class="card">
+    <div class="card-head">
+      <span class="card-title">出国连通性 <span class="card-sub">「已连接」不等于真能出国</span></span>
+      <button class="btn">一键测</button>
+    </div>
+    <div class="probe-grid">
+      <div class="probe-item ok"><span class="st"></span><span class="nm">YouTube</span><span class="dt">200 · 0.84s</span></div>
+      <div class="probe-item ok"><span class="st"></span><span class="nm">Google</span><span class="dt">200 · 0.61s</span></div>
+      <div class="probe-item ok"><span class="st"></span><span class="nm">GitHub</span><span class="dt">200 · 0.39s</span></div>
+      <div class="probe-item ok"><span class="st"></span><span class="nm">国内对照</span><span class="dt">200 · 0.12s</span></div>
+    </div>
+    <div class="card-foot"><span class="verdict ok">出国正常 · 3/3 国外站可达，国内对照走直连。</span> 测于 12:31:05 · 出口 45.14.28.117</div>
+  </div>
+
+  <!-- 24h 质量 -->
+  <div class="card">
+    <div class="card-head">
+      <span class="card-title">24h 网络质量 <span class="card-sub">每 30 分钟采样，看趋势不看单点</span></span>
+      <span class="legend">
+        <span><i style="background:#E8791E"></i>YouTube</span>
+        <span><i style="background:#3D7DC8"></i>Google</span>
+        <span><i style="background:#98989D"></i>国内对照</span>
+      </span>
+    </div>
+    <svg class="chart-svg" viewBox="0 0 600 150" role="img" aria-label="24 小时网络质量曲线">
+      <rect x="380" y="12" width="70" height="112" fill="rgba(230,120,30,.10)"/>
+      <line x1="380" y1="12" x2="380" y2="124" stroke="rgba(230,120,30,.35)" stroke-dasharray="3 3"/>
+      <text x="384" y="22" font-size="9" fill="#B4530A">晚高峰</text>
+      <line class="grid-line" x1="40" y1="38" x2="590" y2="38"/>
+      <line class="grid-line" x1="40" y1="70" x2="590" y2="70"/>
+      <line class="grid-line" x1="40" y1="102" x2="590" y2="102"/>
+      <text class="axis-t" x="34" y="41" text-anchor="end">600ms</text>
+      <text class="axis-t" x="34" y="73" text-anchor="end">300ms</text>
+      <text class="axis-t" x="34" y="105" text-anchor="end">0</text>
+      <path d="M40,95 L100,92 L160,96 L220,90 L280,88 L340,92 L380,78 L410,60 L450,66 L510,84 L590,88" fill="none" stroke="#E8791E" stroke-width="1.8"/>
+      <path d="M40,98 L100,97 L160,99 L220,95 L280,94 L340,97 L380,88 L410,74 L450,78 L510,90 L590,94" fill="none" stroke="#3D7DC8" stroke-width="1.6"/>
+      <path d="M40,106 L590,107" fill="none" stroke="#98989D" stroke-width="1.4" opacity=".7"/>
+      <text class="axis-t" x="40" y="142">00:00</text>
+      <text class="axis-t" x="180" y="142">06:00</text>
+      <text class="axis-t" x="320" y="142">12:00</text>
+      <text class="axis-t" x="455" y="142">18:00</text>
+      <text class="axis-t" x="565" y="142">24:00</text>
+    </svg>
+    <div class="card-foot">⚠ 19:00–21:00 检出晚高峰波动（超过全天基准 1.3 倍，仅作趋势提示）。共 48 个采样。</div>
+  </div>
+
+  <!-- 链路 -->
+  <div class="card">
+    <div class="card-title" style="margin-bottom:10px">当前链路</div>
+    <div class="link-row"><span class="k">链路</span><span class="v">WARP AWG · 162.159.192.5:2408</span></div>
+    <div class="link-row" style="margin-top:6px"><span class="k">出口</span><span class="v">VPN Gate · 日本 · 东京（家宽 🏠）</span></div>
+    <div class="card-foot">双层链路：WARP 承载 → VPN Gate 出口，慢属正常。</div>
+  </div>
+
+  <!-- 日志 -->
+  <details class="log card">
+    <summary>运行日志 <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary>
+    <div class="logbox">2026-12-05 12:29:58 INFO  引擎启动 · 内核 mihomo 1.19.32
+2026-12-05 12:29:59 INFO  AWG 端点连通性 5/5 · 择优 162.159.192.5
+2026-12-05 12:30:01 INFO  TUN 接管完成 · DNS 已切换内核
+2026-12-05 12:30:02 INFO  整屋隧道就绪（round-robin ×3）</div>
+  </details>
+
+  <div class="note">
+    连接后整个局域网的流量经由 WARP 出口；开启 OpenVPN 出口时再经 VPN Gate 公共节点。DNS 由内核接管，断开时自动还原。
+  </div>
+</div>
+
+<script>
+/* 星盘刻度环（静态稿用 SVG 生成，连接态正弦亮度分布） */
+(function () {
+  var N = 68, CX = 130, CY = 130, outer = 124, inner = 107, svg = document.getElementById('ring');
+  var s = '';
+  for (var i = 0; i < N; i++) {
+    var a = (i / N) * Math.PI * 2 - Math.PI / 2;
+    var wave = Math.sin((i / N) * Math.PI * 4 - 0.6);
+    var l = 0.5 + 0.5 * wave * wave;                    /* 连接态亮度 */
+    var inn = inner - l * 4;
+    var x1 = CX + Math.cos(a) * inn, y1 = CY + Math.sin(a) * inn;
+    var x2 = CX + Math.cos(a) * outer, y2 = CY + Math.sin(a) * outer;
+    s += '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1)
+      + '" stroke="var(--ring-on)" stroke-width="1.8" stroke-linecap="round" opacity="' + (0.12 + l * 0.85).toFixed(2) + '"/>';
+  }
+  /* 内圈 + 流光点 */
+  s += '<circle cx="130" cy="130" r="96" fill="none" stroke="var(--ring-on)" stroke-width="1.6" opacity=".7"/>';
+  s += '<circle class="pulse" cx="130" cy="34" r="4" fill="var(--accent-soft)"/>';
+  svg.innerHTML = s;
+})();
+/* 演示：点击星盘切换开/关 */
+var knob = document.getElementById('knob');
+knob.addEventListener('click', function () {
+  var on = knob.classList.toggle('on');
+  document.getElementById('knobText').textContent = on ? '断开' : '连接';
+  knob.setAttribute('aria-label', on ? '断开连接' : '连接');
+  document.getElementById('stateText').textContent = on ? '已连接' : '未连接';
+  document.querySelectorAll('.pulse').forEach(function (e) { e.style.display = on ? '' : 'none'; });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ACE · 设置（重设计稿）</title>
+<style>
+:root {
+  --bg: #F5F5F7;
+  --surface: #FFFFFF;
+  --text: #1D1D1F;
+  --text-2: #6E6E73;
+  --text-3: #A1A1A6;
+  --separator: rgba(0,0,0,.09);
+  --fill: rgba(0,0,0,.05);
+  --accent: #C25E0A;
+  --accent-soft: #E8791E;
+  --switch-on: #34C759;
+  --risk-bg: #FFF3E0;
+  --risk-fg: #8A5300;      /* 5.4:1 on #FFF3E0 */
+  --shadow: 0 1px 3px rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.05);
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1C1C1E;
+    --surface: #2C2C2E;
+    --text: #F5F5F7;
+    --text-2: #98989D;
+    --text-3: #636366;
+    --separator: rgba(255,255,255,.12);
+    --fill: rgba(255,255,255,.08);
+    --accent: #FF9A3C;
+    --accent-soft: #FF9A3C;
+    --risk-bg: rgba(255,152,56,.14);
+    --risk-fg: #FFB86B;
+    --shadow: 0 1px 3px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.3);
+  }
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  background: var(--bg); color: var(--text);
+  font-size: 13.5px; line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 680px; margin: 0 auto; padding: 28px 20px 80px; }
+
+/* 顶栏 */
+.topbar {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 4px; margin-bottom: 8px;
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--separator);
+}
+.topbar h1 { font-size: 20px; font-weight: 700; }
+.pending {
+  display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600;
+}
+.pending .cnt {
+  min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px;
+  background: var(--accent-soft); color: #fff; font-size: 11.5px;
+  display: grid; place-items: center; font-variant-numeric: tabular-nums;
+}
+.btn {
+  font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  padding: 6px 14px; border-radius: 8px; border: 1px solid var(--separator);
+  background: var(--fill); color: var(--text);
+}
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 分组 */
+.section { margin-top: 22px; }
+.section-title {
+  font-size: 12px; font-weight: 600; color: var(--text-2);
+  text-transform: uppercase; letter-spacing: .6px;
+  margin: 0 0 6px 16px;
+}
+.card { background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
+.row {
+  display: flex; align-items: center; gap: 14px; padding: 12px 16px; min-height: 48px;
+}
+.row + .row { border-top: 1px solid var(--separator); }
+.row .lbl { font-size: 13.5px; font-weight: 500; min-width: 0; }
+.row .lbl .cap { display: block; font-size: 11.5px; color: var(--text-2); font-weight: 400; margin-top: 2px; line-height: 1.5; }
+.row .ctl { margin-left: auto; flex: 0 0 auto; display: flex; align-items: center; gap: 10px; }
+
+/* 高风险徽章 */
+.risk {
+  display: inline-block; margin-left: 8px; padding: 1.5px 8px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 600; vertical-align: 1px;
+  background: var(--risk-bg); color: var(--risk-fg);
+}
+
+/* 开关（switch）：位置+颜色双通道，状态不只靠颜色 */
+.switch { position: relative; width: 44px; height: 26px; flex: 0 0 auto; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.switch .track {
+  position: absolute; inset: 0; border-radius: 13px; background: var(--fill);
+  border: 1px solid var(--separator); transition: background .18s ease;
+}
+.switch .thumb {
+  position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25);
+  transition: transform .18s ease;
+}
+.switch input:checked ~ .track { background: var(--switch-on); border-color: transparent; }
+.switch input:checked ~ .thumb { transform: translateX(18px); }
+.switch input:focus-visible ~ .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .switch .track, .switch .thumb { transition: none; }
+}
+
+/* 下拉 / 输入 */
+select.picker {
+  appearance: none; -webkit-appearance: none;
+  font: inherit; font-weight: 600; color: var(--text);
+  background: var(--fill); border: 1px solid var(--separator); border-radius: 9px;
+  padding: 7px 34px 7px 12px; cursor: pointer; min-width: 200px;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' stroke='%23888' stroke-width='1.6' fill='none' stroke-linecap='round'/></svg>");
+  background-repeat: no-repeat; background-position: right 12px center;
+}
+select.picker:focus-visible, input.num:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input.num {
+  font: inherit; font-weight: 600; color: var(--text); text-align: right;
+  background: var(--fill); border: 1px solid var(--separator); border-radius: 9px;
+  padding: 7px 12px; width: 110px; font-variant-numeric: tabular-nums;
+}
+
+/* 状态行（内核/分流数据） */
+.stat { font-size: 12px; font-weight: 600; }
+.stat.ok { color: var(--switch-on); }
+.stat .mono { font-family: var(--mono); font-weight: 400; color: var(--text-2); }
+.btn.small { font-size: 11.5px; padding: 4px 11px; }
+
+/* 每行生效提示（演示用） */
+.row .saved { font-size: 11px; color: var(--text-2); opacity: 0; transition: opacity .2s ease; }
+.row .saved.show { opacity: 1; }
+
+.foot-note { margin-top: 16px; font-size: 12px; color: var(--text-2); line-height: 1.7; padding: 0 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <h1>设置</h1>
+    <div class="pending">
+      <span style="font-weight:400;color:var(--text-2)">待应用更改</span>
+      <span class="cnt" id="cnt">1</span>
+      <button class="btn primary" id="applyBtn">应用更改</button>
+    </div>
+  </div>
+
+  <!-- 连接 -->
+  <div class="section">
+    <div class="section-title">连接</div>
+    <div class="card">
+      <div class="row">
+        <div class="lbl">TUN 接管整屋流量<span class="risk">高风险</span>
+          <span class="cap">关闭后仅本机代理端口可用，局域网设备直连</span></div>
+        <div class="ctl">
+          <label class="switch"><input type="checkbox" checked data-risk aria-label="TUN 接管整屋流量"><span class="track"></span><span class="thumb"></span></label>
+          <span class="saved">已保存</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="lbl">底层协议
+          <span class="cap">AWG 抗封锁最好，WG 更快</span></div>
+        <div class="ctl">
+          <select class="picker" aria-label="底层协议">
+            <option selected>AWG · AmneziaWG</option>
+            <option>WG · WireGuard</option>
+            <option>WARP-in-WARP</option>
+            <option>MASQUE H3</option>
+          </select>
+          <span class="saved">已保存</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="lbl">使用 OpenVPN 出口
+          <span class="cap">叠加 VPN Gate 公共节点，出口国家更可控但更慢</span></div>
+        <div class="ctl">
+          <label class="switch"><input type="checkbox" aria-label="使用 OpenVPN 出口"><span class="track"></span><span class="thumb"></span></label>
+          <span class="saved">已保存</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="lbl">出口地区</div>
+        <div class="ctl">
+          <select class="picker" aria-label="出口地区">
+            <option selected>07 · 🇯🇵 日本 · 132ms · 🏠</option>
+            <option>02 · 🇰🇷 韩国 · ~210ms</option>
+            <option>00 · 自动</option>
+          </select>
+          <span class="saved">已保存</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="lbl">使用 IPv6 端点
+          <span class="cap">运营商无 IPv6 时开启无害</span></div>
+        <div class="ctl">
+          <label class="switch"><input type="checkbox" aria-label="使用 IPv6 端点"><span class="track"></span><span class="thumb"></span></label>
+          <span class="saved">已保存</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="lbl">开机自启</div>
+        <div class="ctl">
+          <label class="switch"><input type="checkbox" checked aria-label="开机自启"><span class="track"></span><span class="thumb"></span></label>
+          <span class="saved">已保存</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DNS 与转发 -->
+  <div class="section">
+    <div class="section-title">DNS 与转发</div>
+    <div class="card">
+      <div class="row">
+        <div class="lbl">接管局域网 DNS<span class="risk">高风险</span>
+          <span class="cap">整屋域名解析改由内核处理，改上游前自动备份</span></div>
+        <div class="ctl">
+          <label class="switch"><input type="checkbox" checked aria-label="接管局域网 DNS"><span class="track"></span><span class="thumb"></span></label>
+          <span class="saved">已保存</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="lbl">解析走隧道
+          <span class="cap">关闭时明文上游直查，被墙域名会拿到污染 IP</span></div>
+        <div class="ctl">
+          <label class="switch"><input type="checkbox" checked aria-label="解析走隧道"><span class="track"></span><span class="thumb"></span></label>
+          <span class="saved">已保存</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="lbl">LAN 失联自愈<span class="risk">高风险</span>
+          <span class="cap">检测到 LAN 掉联时按下方动作自动还原</span></div>
+        <div class="ctl">
+          <label class="switch"><input type="checkbox" checked aria-label="LAN 失联自愈"><span class="track"></span><span class="thumb"></span></label>
+          <span class="saved">已保存</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="lbl">失联时动作</div>
+        <div class="ctl">
+          <select class="picker" aria-label="失联时动作">
+            <option selected>还原 DNS 并停 TUN</option>
+            <option>仅还原 DNS</option>
+            <option>不做处理（手动恢复）</option>
+          </select>
+          <span class="saved">已保存</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 高级 -->
+  <div class="section">
+    <div class="section-title">高级</div>
+    <div class="card">
+      <div class="row">
+        <div class="lbl">混合代理端口
+          <span class="cap">HTTP + SOCKS5 同端口</span></div>
+        <div class="ctl">
+          <input class="num" type="text" inputmode="numeric" value="7890" aria-label="混合代理端口">
+          <span class="saved">已保存</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="lbl">控制接口端口</div>
+        <div class="ctl">
+          <input class="num" type="text" inputmode="numeric" value="9090" aria-label="控制接口端口">
+          <span class="saved">已保存</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="lbl">mihomo 内核
+          <span class="cap">OpenVPN / MASQUE 需 v1.19.32+</span></div>
+        <div class="ctl">
+          <span class="stat ok">✓ 1.19.32 <span class="mono">已安装</span></span>
+          <button class="btn small">重新下载</button>
+        </div>
+      </div>
+      <div class="row">
+        <div class="lbl">分流数据
+          <span class="cap"> geosite / geoip 路由规则库</span></div>
+        <div class="ctl">
+          <span class="stat">20261201 <span class="mono">6 天前</span></span>
+          <button class="btn small">更新</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot-note">
+    高风险项改动后整屋断网风险由自愈机制兜底；连接态下「应用更改」会重建隧道（约 10–20 秒）。
+  </div>
+</div>
+
+<script>
+/* 演示：待应用计数 + 已保存闪现。
+   真实版本里：开关即保存（低风险）或计入待应用（高风险），此处静态稿模拟。 */
+var cnt = document.getElementById('cnt'), n = 1;
+function refresh() { cnt.textContent = n; cnt.style.display = n ? '' : 'none'; document.getElementById('applyBtn').disabled = !n; }
+document.querySelectorAll('input[type=checkbox], select.picker, input.num').forEach(function (el) {
+  el.addEventListener('change', function () {
+    var row = el.closest('.row');
+    var saved = row && row.querySelector('.saved');
+    if (saved) { saved.classList.add('show'); setTimeout(function () { saved.classList.remove('show'); }, 1600); }
+    n++; refresh();
+  });
+});
+document.getElementById('applyBtn').addEventListener('click', function () { n = 0; refresh(); this.textContent = '已应用'; setTimeout(function(){ document.getElementById('applyBtn').textContent='应用更改'; }, 1800); });
+refresh();
+</script>
+</body>
+</html>
