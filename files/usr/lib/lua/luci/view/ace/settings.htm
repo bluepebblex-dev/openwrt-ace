@@ -1,7 +1,7 @@
 <%+header%>
 
 <style type="text/css">
-	.ace-wrap { max-width: 880px; margin: 0 auto; }
+	.ace-wrap { max-width: 680px; margin: 0 auto; }
 
 	/* ===== 设计令牌（与首页同一套，对照 Apple HIG）===== */
 	.ace-wrap {
@@ -18,36 +18,67 @@
 		.ace-wrap { --ace-brand: #ff9a3c; --ace-ok: #3ddc84; --ace-warn: #ff9838; --ace-bad: #ff6b5e; --ace-blue: #58a6ff; }
 	}
 
+	/* sticky 顶栏：标题 + 待应用操作（对照设计稿 .topbar） */
+	.ace-topbar {
+		position: sticky; top: 0; z-index: 10;
+		display: flex; align-items: center; justify-content: space-between; gap: 12px;
+		padding: 10px 4px; margin-bottom: 8px; flex-wrap: wrap;
+		background: color-mix(in srgb, Canvas 86%, transparent);
+		backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+		border-bottom: 1px solid var(--ace-line);
+	}
+	.ace-topbar h2 { margin: 0; font-size: 20px; font-weight: 700; }
+	.ace-topbar .ops { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+	/* 统一按钮：中性灰面；主操作用品牌橙（对照设计稿 .btn/.btn.primary） */
+	.ace-wrap .btn, .ace-wrap button.btn, .ace-wrap a.btn {
+		font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none;
+		padding: 6px 14px; border-radius: 8px; border: 1px solid var(--ace-line);
+		background: var(--ace-card-2); color: inherit; display: inline-flex; align-items: center;
+	}
+	.ace-wrap .btn:hover { background: rgba(127,127,127,.2); }
+	.ace-wrap .btn:focus-visible { outline: 2px solid var(--ace-brand); outline-offset: 2px; }
+	.ace-wrap .btn.primary { background: var(--ace-brand); border-color: var(--ace-brand); color: #fff; }
+	.ace-wrap .btn.primary:hover { filter: brightness(1.06); background: var(--ace-brand); }
+
 	.ace-card {
 		background: var(--ace-card); border: 1px solid var(--ace-line);
-		border-radius: var(--ace-r); padding: 16px 18px; margin-top: 14px;
+		border-radius: var(--ace-r); padding: 14px 18px 12px; margin-top: 18px;
 	}
-	.ace-card h3 { margin: 0 0 4px; font-size: 14px; display: flex; align-items: center; gap: 9px; }
-	/* 分区图标：同一枚品牌橙描边 */
-	.ace-sec-ico {
-		width: 26px; height: 26px; border-radius: 7px; flex: 0 0 auto;
-		background: rgba(232, 121, 30, .13);
-		display: inline-flex; align-items: center; justify-content: center;
+	/* 分组标题：卡外小节题风格（小号灰字 + 略缩进），去掉彩色图标块 */
+	.ace-card h3 {
+		margin: 0 0 10px; font-size: 12px; font-weight: 600; opacity: .62;
+		text-transform: uppercase; letter-spacing: .6px; display: block;
 	}
-	.ace-sec-ico svg { width: 15px; height: 15px; stroke: var(--ace-brand); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-	.ace-card .hint { font-size: 11.5px; opacity: .62; margin: 0 0 12px 35px; line-height: 1.6; }
+	.ace-card .hint { font-size: 11.5px; opacity: .62; margin: 0 0 10px; line-height: 1.6; }
 	.ace-row {
-		display: flex; align-items: center; gap: 14px; padding: 11px 0;
-		border-top: 1px solid var(--ace-hairline); flex-wrap: wrap;
+		display: flex; align-items: center; gap: 14px; padding: 12px 0;
+		border-top: 1px solid var(--ace-hairline); flex-wrap: wrap; min-height: 44px;
 	}
 	.ace-row:first-of-type { border-top: 0; }
-	.ace-row .lbl { flex: 0 0 190px; font-size: 12.5px; }
-	#coreRow .lbl { flex: 0 0 auto; min-width: 190px; display: flex; align-items: center; gap: 8px; }
-	.ace-row .ctl { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-	.ace-row .sub { flex: 1 1 100%; font-size: 11.5px; opacity: .6; margin: 4px 0 0 204px; line-height: 1.55; }
-	#coreRow .sub, #geoRow .sub, #ovpnRow .sub { margin-left: 0; }
-	.ace-row input[type=text], .ace-row select { min-width: 220px; }
+	.ace-row .lbl { flex: 1 1 auto; min-width: 180px; font-size: 13.5px; font-weight: 500; }
+	#coreRow .lbl { flex: 1 1 auto; min-width: 180px; display: flex; align-items: center; gap: 8px; }
+	.ace-row .ctl { flex: 0 0 auto; margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+	.ace-row .sub { flex: 1 1 100%; font-size: 11.5px; opacity: .6; margin: 2px 0 0; line-height: 1.55; }
+	.ace-row input[type=text], .ace-row input[type=number], .ace-row select {
+		appearance: none; -webkit-appearance: none;
+		font: inherit; font-weight: 600; color: inherit;
+		background: var(--ace-card-2); border: 1px solid var(--ace-line); border-radius: 9px;
+		padding: 7px 12px; min-width: 200px;
+	}
+	.ace-row select {
+		padding-right: 30px; cursor: pointer;
+		background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' stroke='%23888' stroke-width='1.6' fill='none' stroke-linecap='round'/></svg>");
+		background-repeat: no-repeat; background-position: right 11px center;
+	}
+	.ace-row select option { color: #111; }
+	.ace-row input[type=text]:focus-visible, .ace-row input[type=number]:focus-visible, .ace-row select:focus-visible { outline: 2px solid var(--ace-brand); outline-offset: 2px; }
 
-	/* 高风险开关的红标：不靠颜色记忆，文案直说 */
+	/* 高风险开关的暖色徽章（对照设计稿 .risk：暖底暖字，不刺眼但醒目） */
 	.ace-risk {
-		display: inline-block; font-size: 11px; line-height: 1.4; padding: 1px 7px;
-		border-radius: 999px; margin-left: 7px; vertical-align: 1px;
-		background: rgba(192, 54, 44, .12); color: var(--ace-bad); font-weight: 500;
+		display: inline-block; font-size: 10.5px; line-height: 1.4; padding: 1.5px 8px;
+		border-radius: 999px; margin-left: 8px; vertical-align: 1px;
+		background: rgba(255, 152, 56, .16); color: var(--ace-warn); font-weight: 600;
 	}
 	.ace-info {
 		display: inline-flex; width: 14px; height: 14px; border-radius: 50%;
@@ -89,26 +120,25 @@
 	.ace-geo-item.missing .v { opacity: .9; }
 	.ace-geo-item.downloading { border-color: rgba(31,111,235,.5); color: var(--ace-blue); }
 
-	/* 拨动开关：原生 checkbox，只换外观；状态靠位置+颜色双通道 */
+	/* 拨动开关：原生 checkbox，只换外观；开=系统绿（对照设计稿 --switch-on） */
 	input.ace-toggle[type="checkbox"] {
 		-webkit-appearance: none !important; appearance: none !important;
-		position: relative !important; width: 38px !important; height: 21px !important;
+		position: relative !important; width: 44px !important; height: 26px !important;
 		flex: 0 0 auto; border-radius: 999px !important;
-		background: rgba(127,127,127,.32) !important;
+		background: rgba(127,127,127,.30) !important;
 		border: 1px solid rgba(127,127,127,.35) !important; cursor: pointer; margin: 0 !important;
 		transition: background .18s, border-color .18s;
 	}
 	input.ace-toggle[type="checkbox"]::after {
 		content: '' !important; position: absolute !important; top: 2px !important; left: 2px !important;
-		width: 15px !important; height: 15px !important; border-radius: 50% !important;
-		background: #fff !important; box-shadow: 0 1px 3px rgba(0,0,0,.28);
+		width: 20px !important; height: 20px !important; border-radius: 50% !important;
+		background: #fff !important; box-shadow: 0 1px 3px rgba(0,0,0,.25);
 		transition: transform .18s;
 	}
-	input.ace-toggle[type="checkbox"]:checked { background: var(--ace-brand) !important; border-color: var(--ace-brand) !important; }
-	input.ace-toggle[type="checkbox"]:checked::after { transform: translateX(17px) !important; }
+	input.ace-toggle[type="checkbox"]:checked { background: #2e9e5b !important; border-color: transparent !important; }
+	input.ace-toggle[type="checkbox"]:checked::after { transform: translateX(18px) !important; }
 	input.ace-toggle[type="checkbox"]:focus-visible { outline: 2px solid var(--ace-brand); outline-offset: 2px; }
 
-	.ace-bar { display: flex; align-items: center; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
 	.ace-msg { font-size: 12.5px; }
 	.ace-msg.ok { color: var(--ace-ok); }
 	.ace-msg.err { color: var(--ace-bad); }
@@ -116,13 +146,17 @@
 </style>
 
 <div class="ace-wrap">
-	<h2 name="content">ACE 设置</h2>
-	<div style="font-size:12px;opacity:.65;margin-bottom:6px">
-		WARP / AmneziaWG 客户端的运行参数。改动保存后服务会自动重启一次，隧道重建约需 10–20 秒。
+	<div class="ace-topbar">
+		<h2 name="content">设置</h2>
+		<div class="ops">
+			<span class="ace-msg" id="msg"></span>
+			<a class="btn cbi-button" href="<%=url('admin/services/ace')%>">返回状态页</a>
+			<button class="btn cbi-button primary" id="saveBtn" onclick="aceSave()">保存并重启服务</button>
+		</div>
 	</div>
 
 	<div class="ace-card">
-		<h3><span class="ace-sec-ico"><svg viewBox="0 0 24 24"><path d="M4 12h15M14 6l6 6-6 6"/></svg></span>连接</h3>
+		<h3>连接</h3>
 		<p class="hint">决定这次连接怎么走，保存后立即生效。</p>
 
 		<div class="ace-row">
@@ -182,7 +216,7 @@
 	</div>
 
 	<div class="ace-card">
-		<h3><span class="ace-sec-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></svg></span>DNS 与转发</h3>
+		<h3>DNS 与转发</h3>
 		<p class="hint">三项都只在 TUN 开启时生效。</p>
 
 		<div class="ace-row">
@@ -216,7 +250,7 @@
 	</div>
 
 	<div class="ace-card">
-		<h3><span class="ace-sec-ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/></svg></span>高级</h3>
+		<h3>高级</h3>
 		<p class="hint">一般不用改。</p>
 
 		<div class="ace-row">
@@ -257,13 +291,8 @@
 		</div>
 	</div>
 
-	<div class="ace-bar">
-		<button class="btn cbi-button cbi-button-apply" id="saveBtn" onclick="aceSave()">保存并重启服务</button>
-		<a class="btn cbi-button" href="<%=url('admin/services/ace')%>">返回状态页</a>
-		<span class="ace-msg" id="msg"></span>
-	</div>
-
 	<div class="ace-note">
+		WARP / AmneziaWG 客户端的运行参数。改动保存后服务会自动重启一次，隧道重建约需 10–20 秒。<br>
 		连接建立后会自动创建 <code>ace0</code> 接口并把局域网流量导进去，同时在防火墙上添加 <code>ace</code> zone（含 masquerade）。
 		停止连接时这些都会被移除。<br>
 		如果打开「接管局域网 DNS」，<code>dnsmasq</code> 的上游会被临时改为 <code>127.0.0.1#7874</code>，断开时按备份原样还原。

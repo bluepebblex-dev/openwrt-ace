@@ -5,7 +5,7 @@
 <% local cur_region = uci:get("ace", "main", "openvpn_region") or "" %>
 
 <style type="text/css">
-	.ace-wrap { max-width: 920px; margin: 0 auto; }
+	.ace-wrap { max-width: 860px; margin: 0 auto; }
 
 	/* ===== 设计令牌（对照 Apple HIG 打磨）=====
 	   卡面用中性半透明 + 文字继承主题色：一套样式同时适配亮/暗外观，
@@ -23,31 +23,54 @@
 		.ace-wrap { --ace-brand: #ff9a3c; --ace-ok: #3ddc84; --ace-warn: #ff9838; --ace-bad: #ff6b5e; }
 	}
 
-	/* 顶栏：品牌 + 版本 + 快捷入口 */
-	.ace-page { display: flex; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
-	.ace-page .tag { font-size: 11px; opacity: .6; }
-	.ace-brand { display: flex; flex-direction: column; align-items: center; gap: 3px; }
-	.ace-logo { width: 56px; height: 56px; display: block; }
-	.ace-ver { font-size: 10.5px; opacity: .55; line-height: 1; font-variant-numeric: tabular-nums; }
-
-	/* 协议快切 + 出口地区 */
-	.ace-pickers { display: flex; gap: 12px; margin-top: 16px; flex-wrap: wrap; justify-content: center; }
-	.ace-picker {
-		display: flex; align-items: center; gap: 10px; padding: 11px 16px;
+	/* 顶栏：品牌行（mark + 名称/版本）+ 右侧状态胶囊（对照设计稿 .head） */
+	.ace-page { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 14px; flex-wrap: wrap; }
+	.ace-brand { display: flex; align-items: center; gap: 12px; }
+	.ace-logo { width: 44px; height: 44px; display: block; border-radius: 11px; }
+	.ace-brand-meta { display: flex; flex-direction: column; gap: 1px; }
+	.ace-name { font-size: 19px; font-weight: 700; letter-spacing: .2px; line-height: 1.15; }
+	.ace-ver { font-size: 11.5px; opacity: .55; line-height: 1.2; font-variant-numeric: tabular-nums; }
+	.ace-status-pill {
+		display: inline-flex; align-items: center; gap: 8px;
+		padding: 6px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
 		background: var(--ace-card); border: 1px solid var(--ace-line);
-		border-radius: 12px; min-width: 280px; flex: 0 1 auto;
 	}
-	.ace-picker .ic { font-size: 15px; opacity: .8; }
-	.ace-picker select {
-		border: 0; background: transparent; color: inherit; font-size: 13.5px; font-weight: 600;
-		outline: none; max-width: 300px; cursor: pointer;
+	.ace-status-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(127,127,127,.55); transition: background .3s; }
+	.ace-status-pill.on .dot { background: #2e9e5b; box-shadow: 0 0 0 3px rgba(46,158,91,.18); }
+	.ace-status-pill.busy .dot { background: #ff9838; box-shadow: 0 0 0 3px rgba(255,152,56,.16); }
+	.ace-status-pill.bad .dot { background: #e24b4a; box-shadow: 0 0 0 3px rgba(226,75,74,.16); }
+
+	/* 线路卡：分组卡 + 行式布局（label 左带说明，select 右），对照设计稿「线路」卡 */
+	.ace-linecard { margin-top: 14px; background: var(--ace-card); border: 1px solid var(--ace-line); border-radius: var(--ace-r); padding: 14px 20px 8px; }
+	.ace-linecard-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+	.ace-linecard-head .t { font-size: 14.5px; font-weight: 600; }
+	.ace-linecard-head .s { font-size: 11.5px; opacity: .6; }
+	.ace-linecard-head .s a { font-weight: 500; }
+	.ace-prow { display: flex; align-items: center; gap: 14px; padding: 9px 0; min-height: 44px; border-top: 1px solid var(--ace-hairline); }
+	.ace-prow:first-of-type { border-top: 0; }
+	.ace-prow .lbl { font-size: 13.5px; font-weight: 500; flex: 1 1 auto; min-width: 0; }
+	.ace-prow .lbl .cap { display: block; font-size: 11px; opacity: .58; font-weight: 400; margin-top: 1px; }
+	.ace-prow .ctl { flex: 0 0 auto; }
+	.ace-prow select {
+		appearance: none; -webkit-appearance: none;
+		font: inherit; font-weight: 600; color: inherit;
+		background: var(--ace-card-2); border: 1px solid var(--ace-line); border-radius: 9px;
+		padding: 7px 30px 7px 12px; cursor: pointer; max-width: 340px;
+		background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' stroke='%23888' stroke-width='1.6' fill='none' stroke-linecap='round'/></svg>");
+		background-repeat: no-repeat; background-position: right 11px center;
 	}
-	.ace-picker select option { color: #111; }
-	.ace-picker input {
-		border: 0; background: transparent; color: inherit; font-size: 13.5px; font-weight: 600;
-		outline: none; width: 46px; text-transform: uppercase;
+	.ace-prow select option { color: #111; }
+	.ace-prow:focus-within { outline: none; }
+	.ace-prow select:focus-visible { outline: 2px solid var(--ace-brand); outline-offset: 2px; }
+
+	/* 统一按钮：中性灰面（不再吃 LuCI cbi-button 橙色主题） */
+	.ace-wrap .btn, .ace-wrap button.btn, .ace-wrap a.btn {
+		font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none;
+		padding: 6px 14px; border-radius: 8px; border: 1px solid var(--ace-line);
+		background: var(--ace-card-2); color: inherit; display: inline-flex; align-items: center;
 	}
-	.ace-picker .lbl { font-size: 10.5px; opacity: .55; letter-spacing: .3px; }
+	.ace-wrap .btn:hover { background: rgba(127,127,127,.2); }
+	.ace-wrap .btn:focus-visible { outline: 2px solid var(--ace-brand); outline-offset: 2px; }
 
 	/* ===== 星盘：刻度环 + 发光圆钮（签名元素，保持不变）===== */
 	.ace-dial {
@@ -68,9 +91,9 @@
 	.ace-knob:hover { transform: scale(1.03); }
 	.ace-knob:active { transform: scale(.95); }
 	.ace-knob.on {
-		color: #e9eaee;
-		background: radial-gradient(circle at 34% 26%, #202024 0%, #141417 60%, #101013 100%);
-		box-shadow: 0 0 0 1px rgba(61,220,132,.45) inset, 0 0 26px rgba(61,220,132,.18), 0 8px 24px rgba(0,0,0,.4);
+		color: #fff;
+		background: radial-gradient(circle at 34% 26%, #2e9e5b 0%, #1e7c42 55%, #14602f 100%);
+		box-shadow: 0 10px 28px rgba(30,140,76,.35);
 	}
 	.ace-knob.busy {
 		color: #e9eaee;
@@ -134,6 +157,10 @@
 	.ace-lat-bar i.slow { background: #e24b4a; }
 
 	/* 数据面板统一卡面：内存 / 流量 / 探测 / 质量四块共用，不再铺深色渐变 */
+	/* 双列图区：实时流量 + 内存并排（窄屏回落单列） */
+	.ace-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; align-items: stretch; }
+	.ace-charts .ace-mem, .ace-charts .ace-flow { margin-top: 0; }
+	@media (max-width: 680px) { .ace-charts { grid-template-columns: 1fr; } .ace-charts .ace-mem, .ace-charts .ace-flow { margin-top: 0; } }
 	.ace-mem, .ace-flow, .ace-probe, .ace-quality {
 		margin-top: 12px; background: var(--ace-card);
 		border: 1px solid var(--ace-line); border-radius: var(--ace-r);
@@ -173,20 +200,15 @@
 	.ace-flow-chart canvas { display: block; width: 100%; height: 100%; }
 	.ace-flow-tot { display: flex; justify-content: space-between; font-size: 10.5px; opacity: .5; margin-top: 2px; }
 
-	/* 链路卡片 + 瓶颈提示 */
+	/* 链路卡片 + 瓶颈提示：竖排 label/value（对照设计稿「当前链路」卡） */
 	.ace-link {
-		display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 12px 15px;
+		display: block; margin-top: 12px; padding: 14px 18px 12px;
 		background: var(--ace-card); border: 1px solid var(--ace-line);
 		border-radius: var(--ace-r); min-width: 0;
 	}
-	.ace-link .badge {
-		flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%;
-		background: rgba(74,124,192,.16); display: flex; align-items: center; justify-content: center;
-		font-size: 16px;
-	}
-	.ace-link .k { font-size: 10.5px; opacity: .6; letter-spacing: .3px; }
-	.ace-link .v { font-size: 13px; font-weight: 600; margin-top: 2px; word-break: break-all; line-height: 1.35; }
-	.ace-link .hintline { font-size: 11px; opacity: .62; margin-top: 4px; line-height: 1.4; }
+	.ace-link .k { font-size: 11px; opacity: .6; letter-spacing: .3px; }
+	.ace-link .v { font-size: 13px; font-weight: 600; margin-top: 3px; word-break: break-all; line-height: 1.45; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+	.ace-link .hintline { font-size: 11px; opacity: .62; margin-top: 6px; line-height: 1.5; }
 	.ace-hint {
 		margin-top: 12px; padding: 10px 14px; border-radius: 10px; font-size: 12.5px; line-height: 1.5;
 		background: rgba(240,180,41,.12); border: 1px solid rgba(240,180,41,.4);
@@ -238,20 +260,26 @@
 	.ace-diag .lb { font-weight: 600; min-width: 108px; }
 	.ace-diag .dt { opacity: .72; word-break: break-all; }
 
-	/* 日志折叠区：低频信息收起来，页面焦点留给状态 */
-	.ace-log-head { display: flex; align-items: center; justify-content: space-between; margin: 22px 0 8px; }
+	/* 日志折叠区：默认收起，summary 即卡面标题；logbox 用主题浅面，不再黑底 */
+	.ace-logfold {
+		margin-top: 14px; background: var(--ace-card); border: 1px solid var(--ace-line);
+		border-radius: var(--ace-r); padding: 14px 18px 14px;
+	}
 	.ace-logfold summary {
-		cursor: pointer; font-size: 12px; opacity: .65; user-select: none; list-style: none;
-		display: flex; align-items: center; gap: 6px; padding: 4px 0;
+		cursor: pointer; list-style: none; user-select: none;
+		display: flex; align-items: center; justify-content: space-between; gap: 12px;
+		font-size: 14.5px; font-weight: 600;
 	}
 	.ace-logfold summary::-webkit-details-marker { display: none; }
-	.ace-logfold summary::before { content: '▸'; display: inline-block; transition: transform .15s; font-size: 11px; }
-	.ace-logfold[open] summary::before { transform: rotate(90deg); }
-	.ace-logfold[open] summary { margin-bottom: 6px; }
+	.ace-logfold summary .chev { transition: transform .18s ease; opacity: .6; flex: 0 0 auto; }
+	.ace-logfold[open] summary .chev { transform: rotate(90deg); }
+	.ace-logfold summary:focus-visible { outline: 2px solid var(--ace-brand); outline-offset: 4px; border-radius: 6px; }
+	.ace-logfold .ace-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
 	.ace-log {
-		background: #0d1117; color: #c9d1d9; border-radius: 12px; padding: 12px 14px;
+		margin-top: 12px; background: var(--ace-card-2); border: 1px solid var(--ace-hairline); border-radius: 10px;
+		padding: 12px 14px; opacity: .82;
 		font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px;
-		line-height: 1.55; height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-all;
+		line-height: 1.6; height: 180px; overflow: auto; white-space: pre-wrap; word-break: break-all;
 	}
 	.ace-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 	.ace-note { font-size: 12px; opacity: .68; margin-top: 12px; line-height: 1.6; }
@@ -275,25 +303,35 @@
 	<div class="ace-page">
 		<div class="ace-brand">
 			<img class="ace-logo" src="data:image/png;base64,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" alt="ACE">
-			<span class="ace-ver">v<%=uci:get("ace", "main", "version") or "dev"%></span>
+			<div class="ace-brand-meta">
+				<span class="ace-name">ACE</span>
+				<span class="ace-ver">v<%=uci:get("ace", "main", "version") or "dev"%></span>
+			</div>
 		</div>
-		<span class="tag">WARP / AmneziaWG · <a href="<%=url('admin/services/ace/settings')%>">设置</a></span>
+		<div class="ace-status-pill" id="statusPill"><span class="dot"></span><span id="pillText">检测中…</span></div>
 	</div>
 
-	<div class="ace-pickers">
-		<label class="ace-picker">
-			<select id="f-proto">
-				<option value="awg">AWG · AmneziaWG（抗封锁最好）</option>
-				<option value="wg">WG · WireGuard（更快）</option>
-				<option value="wwarp">WARP-in-WARP（双层链式）</option>
-				<option value="masque">MASQUE H3（QUIC）</option>
-				<option value="masque-h2">MASQUE H2（TCP 备用）</option>
-				<option value="masque-mm">MASQUE-in-MASQUE（嵌套）</option>
-			</select>
+	<div class="ace-linecard">
+		<div class="ace-linecard-head">
+			<span class="t">线路</span>
+			<span class="s">改动立即保存，已连接时约 10–20 秒重建隧道 · <a href="<%=url('admin/services/ace/settings')%>">更多设置</a></span>
+		</div>
+		<label class="ace-prow" for="f-proto">
+			<span class="lbl">底层协议<span class="cap">WARP 系承载，抗封锁优先</span></span>
+			<span class="ctl">
+				<select id="f-proto">
+					<option value="awg">AWG · AmneziaWG（抗封锁最好）</option>
+					<option value="wg">WG · WireGuard（更快）</option>
+					<option value="wwarp">WARP-in-WARP（双层链式）</option>
+					<option value="masque">MASQUE H3（QUIC）</option>
+					<option value="masque-h2">MASQUE H2（TCP 备用）</option>
+					<option value="masque-mm">MASQUE-in-MASQUE（嵌套）</option>
+				</select>
+			</span>
 		</label>
-		<label class="ace-picker" id="exitPicker" style="display:none">
-			<span>
-				<span class="lbl">VPN Gate 出口</span><br>
+		<label class="ace-prow" id="exitPicker" style="display:none">
+			<span class="lbl">VPN Gate 出口<span class="cap">公共节点，🏠 为家宽</span></span>
+			<span class="ctl">
 				<select id="f-region"></select>
 			</span>
 		</label>
@@ -328,18 +366,43 @@
 		<div class="cell"><div class="k">出口 IP</div><div class="v" id="cExit">—</div></div>
 	</div>
 
+	<div class="ace-charts">
+	<div class="ace-flow">
+		<div class="ace-flow-head">
+			<div class="ace-flow-title">
+				<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#e07d1c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2 12 7 12 10 4 14 20 17 12 22 12"></polyline></svg>
+				实时流量
+			</div>
+			<div class="ace-legend">
+				<span><i class="down"></i>下载</span>
+				<span><i class="up"></i>上传</span>
+			</div>
+		</div>
+		<div class="ace-flow-vals">
+			<div class="ace-fv"><div class="k">下载速度</div><div class="v down" id="tDown">—</div></div>
+			<div class="ace-fv"><div class="k">上传速度</div><div class="v up" id="tUp">—</div></div>
+		</div>
+		<div class="ace-flow-chart">
+			<div class="grid"><i style="top:0"></i><i style="top:33%"></i><i style="top:66%"></i><i style="top:99%"></i></div>
+			<div class="empty" id="flowEmpty">连接后显示实时曲线</div>
+			<canvas id="flowChart"></canvas>
+		</div>
+		<div class="ace-flow-tot"><span id="tDownTot"></span><span id="tUpTot"></span></div>
+	</div>
+
 	<div class="ace-mem">
 		<div class="ace-mem-head">
-			<span class="ace-mem-title">ACE 内存占用 · 最近 24 小时</span>
+			<span class="ace-mem-title">ACE 内存 · 24 小时</span>
 			<span class="ace-mem-cur" id="memCur">读取中…</span>
 		</div>
 		<svg id="memChart" viewBox="0 0 800 96" preserveAspectRatio="none" role="img" aria-label="ACE 内存占用曲线">
 			<line x1="0" y1="28" x2="800" y2="28" stroke="rgba(127,127,127,.15)" stroke-width="1"/>
 			<line x1="0" y1="62" x2="800" y2="62" stroke="rgba(127,127,127,.15)" stroke-width="1"/>
-			<path id="memFill" d="" fill="rgba(255,103,0,.14)"/>
-			<path id="memLine" d="" fill="none" stroke="#ff6700" stroke-width="2" stroke-linejoin="round"/>
+			<path id="memFill" d="" fill="rgba(232,121,30,.20)"/>
+			<path id="memLine" d="" fill="none" stroke="#E8791E" stroke-width="2" stroke-linejoin="round"/>
 		</svg>
 		<div class="ace-mem-parts" id="memParts">核心 — · guard — · connect —</div>
+	</div>
 	</div>
 
 	<div class="ace-probe">
@@ -375,40 +438,16 @@
 
 	<div class="ace-hint" id="bottleneck" style="display:none"></div>
 
-	<div class="ace-flow">
-		<div class="ace-flow-head">
-			<div class="ace-flow-title">
-				<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#e07d1c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2 12 7 12 10 4 14 20 17 12 22 12"></polyline></svg>
-				网络流量
-			</div>
-			<div class="ace-legend">
-				<span><i class="down"></i>下载</span>
-				<span><i class="up"></i>上传</span>
-			</div>
-		</div>
-		<div class="ace-flow-vals">
-			<div class="ace-fv"><div class="k">下载速度</div><div class="v down" id="tDown">—</div></div>
-			<div class="ace-fv"><div class="k">上传速度</div><div class="v up" id="tUp">—</div></div>
-		</div>
-		<div class="ace-flow-chart">
-			<div class="grid"><i style="top:0"></i><i style="top:33%"></i><i style="top:66%"></i><i style="top:99%"></i></div>
-			<div class="empty" id="flowEmpty">连接后显示实时曲线</div>
-			<canvas id="flowChart"></canvas>
-		</div>
-		<div class="ace-flow-tot"><span id="tDownTot"></span><span id="tUpTot"></span></div>
-	</div>
-
-	<div class="ace-log-head">
-		<strong style="font-size:13px">运行日志</strong>
+	<details class="ace-logfold">
+		<summary>运行日志
+			<svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+		</summary>
 		<div class="ace-actions">
 			<button class="btn cbi-button" id="diagBtn" onclick="aceDiagnose()">一键诊断</button>
 			<button class="btn cbi-button" onclick="aceLoadLog()">刷新</button>
 			<button class="btn cbi-button" onclick="aceClearLog()">清除日志</button>
 			<a class="btn cbi-button" href="<%=url('admin/services/ace/settings')%>">设置</a>
 		</div>
-	</div>
-	<details class="ace-logfold" open>
-		<summary>日志内容</summary>
 		<div class="ace-diag" id="diagBox" style="display:none"></div>
 		<div class="ace-log" id="log">（加载中…）</div>
 	</details>
@@ -679,9 +718,9 @@ function ringDraw(ts) {
 		ringCtx.save();
 		ringCtx.globalCompositeOperation = 'lighter';
 		var g = ringCtx.createRadialGradient(fx, fy, 0, fx, fy, 11);
-		g.addColorStop(0, 'rgba(255,103,0,.95)');
-		g.addColorStop(0.35, 'rgba(255,140,40,.42)');
-		g.addColorStop(1, 'rgba(255,103,0,0)');
+		g.addColorStop(0, 'rgba(255,154,60,.95)');
+		g.addColorStop(0.35, 'rgba(255,154,60,.42)');
+		g.addColorStop(1, 'rgba(255,154,60,0)');
 		ringCtx.fillStyle = g;
 		ringCtx.beginPath(); ringCtx.arc(fx, fy, 11, 0, Math.PI * 2); ringCtx.fill();
 		ringCtx.fillStyle = 'rgba(255,220,170,.95)';
@@ -710,6 +749,16 @@ function aceDialClock() {
 }
 setInterval(aceDialClock, 1000);
 
+/* 头部状态胶囊：与星盘状态行同步（对照设计稿 .status-pill） */
+function acePill(text, mode) {
+	var p = document.getElementById('statusPill');
+	var t = document.getElementById('pillText');
+	if (!p || !t) return;
+	t.textContent = text;
+	p.classList.remove('on', 'busy', 'bad');
+	if (mode) p.classList.add(mode);
+}
+
 /* 状态切换：圆钮外观 + 状态行 + 环动画三者一起变 */
 function aceDialState(st, d) {
 	var prev = ringState;
@@ -728,6 +777,7 @@ function aceDialState(st, d) {
 		document.getElementById('knobIcon').innerHTML = ACE_ICON_POWER;
 		document.getElementById('knobText').textContent = '断开';
 		tx.textContent = '已连接';
+		acePill('已连接', 'on');
 		/* 每次轮询重设基础态，健康叠加由 aceHealthRender 紧随其后重新贴上去 */
 		aceHealthRender();
 		aceExitIp = (d && d.exit_ip) || aceExitIp;
@@ -743,6 +793,7 @@ function aceDialState(st, d) {
 		document.getElementById('knobIcon').innerHTML = '<span class="spin"></span>';
 		document.getElementById('knobText').textContent = st === 'disconnecting' ? '断开中' : '连接中';
 		tx.textContent = st === 'disconnecting' ? '正在断开' : '正在连接';
+		acePill(st === 'disconnecting' ? '正在断开' : '正在连接', 'busy');
 		sub.innerHTML = st === 'disconnecting' ? '还原 DNS 与路由…' : '扫描端点 · 验证数据面…';
 	} else {
 		knob.className = 'ace-knob off';
@@ -750,6 +801,7 @@ function aceDialState(st, d) {
 		document.getElementById('knobIcon').innerHTML = ACE_ICON_POWER;
 		document.getElementById('knobText').textContent = '连接';
 		tx.textContent = '未连接';
+		acePill('未连接', null);
 		sub.textContent = '等待连接';
 		aceUpSince = 0;
 	}
@@ -971,6 +1023,7 @@ function aceHealthRender() {
 			box.classList.remove('warn', 'bad');
 			tx.textContent = ringState === 'off' ? '未连接'
 				: (ringState === 'connecting' ? '正在连接' : '正在断开');
+			acePill(tx.textContent, ringState === 'off' ? null : 'busy');
 		}
 		return;
 	}
@@ -978,9 +1031,11 @@ function aceHealthRender() {
 	if (healthLevel === 'warn' || healthLevel === 'bad') {
 		box.classList.add(healthLevel);
 		tx.textContent = healthLevel === 'bad' ? '已连接 · 出口无响应' : '已连接 · 出口拥塞';
+		acePill(tx.textContent, healthLevel === 'bad' ? 'bad' : 'busy');
 		/* 具体延迟写在秒表 sub 里（aceDialClock 每秒刷新），这里不碰 */
 	} else {
 		tx.textContent = '已连接';
+		acePill('已连接', 'on');
 		/* 通畅时秒表文字由 aceDialClock 维护，这里不覆写 sub */
 	}
 }
@@ -1314,13 +1369,13 @@ function aceQualitySvg(d) {
 	for (i = 0; i < anoms.length; i++) {
 		var a = anoms[i];
 		var xa = +X(t0 + 3600 * a.h0), xb = +X(t0 + 3600 * (a.h1 + 1));
-		var fill = a.kind === 'local' ? 'rgba(92,138,184,.18)' : 'rgba(244,162,89,.16)';
-		var stroke = a.kind === 'local' ? 'rgba(92,138,184,.45)' : 'rgba(244,162,89,.42)';
+		var fill = a.kind === 'local' ? 'rgba(232,121,30,.13)' : 'rgba(212,91,116,.13)';
+		var stroke = a.kind === 'local' ? 'rgba(232,121,30,.45)' : 'rgba(212,91,116,.45)';
 		s += '<rect x="' + xa + '" y="' + padT + '" width="' + (xb - xa) + '" height="' + (H - padT - padB) + '" fill="' + fill + '"/>';
 		s += '<line x1="' + xa + '" y1="' + padT + '" x2="' + xa + '" y2="' + (H - padB) + '" stroke="' + stroke + '" stroke-width="1" stroke-dasharray="3 3"/>';
 		if (i === 0) {
 			var lbl = a.kind === 'local' ? '本地拥塞' : '跨境波动';
-			s += '<text x="' + (xa + 4) + '" y="' + (padT + 9) + '" font-size="9" fill="' + (a.kind === 'local' ? '#7fa4c9' : '#e0aa6e') + '">' + lbl + '</text>';
+			s += '<text x="' + (xa + 4) + '" y="' + (padT + 9) + '" font-size="9" fill="' + (a.kind === 'local' ? '#C25E0A' : '#C2546B') + '">' + lbl + '</text>';
 		}
 	}
 	/* 水平网格 + y 轴标签：取 4 格 */
@@ -1357,8 +1412,8 @@ function aceQualitySvg(d) {
 		return '<span><i style="background:' + st.color + '"></i>' + st.label + '</span>';
 	});
 	if (anoms.length) {
-		legend.push('<span><i class="swatch" style="background:rgba(92,138,184,.35)"></i>本地拥塞</span>');
-		legend.push('<span><i class="swatch" style="background:rgba(244,162,89,.32)"></i>跨境波动</span>');
+		legend.push('<span><i class="swatch" style="background:rgba(232,121,30,.32)"></i>本地拥塞</span>');
+		legend.push('<span><i class="swatch" style="background:rgba(212,91,116,.32)"></i>跨境波动</span>');
 	}
 	document.getElementById('qualityLegend').innerHTML = legend.join('');
 	return s;
