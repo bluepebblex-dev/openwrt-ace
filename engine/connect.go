@@ -209,12 +209,7 @@ func holdSession(ctx context.Context, opts options) error {
 }
 
 func runConnectInner(ctx context.Context, opts options) error {
-	if opts.mixedPort == 0 {
-		opts.mixedPort = core.DefaultMixedPort
-	}
-	if opts.apiPort == 0 {
-		opts.apiPort = core.DefaultAPIPort
-	}
+	applyDefaultPorts(&opts)
 	// TUN needs an elevated process to create the adapter and edit routes. Fail
 	// here, before any account/scan work, so the user sees the real reason
 	// instead of a core that dies at startup with a driver error.
@@ -407,36 +402,24 @@ func runConnectInner(ctx context.Context, opts options) error {
 
 	// -pick pins one endpoint; otherwise the working set is tried in cached
 	// (best-first) order until one passes live tunnel verification.
-	var cands []cachedEndpoint
-	if opts.pick != "" {
-		best, ok := pickForced(results, opts.pick)
-		if !ok {
-			return fmt.Errorf("endpoint %q not in the cached scan (is -proto correct? try --scan-now)", opts.pick)
+	cands, err := selectCandidateEndpoints(results, opts.pick)
+	if err != nil {
+		return err
+	}
+	if len(cands) == 0 {
+		// A cache that is "fresh" but holds no working endpoint is useless to
+		// this connect: the earlier scan may simply have run while this
+		// protocol had nothing (AWG / MASQUE-H2 caches go empty that way, and
+		// then never get refreshed). Rescan once instead of failing instantly
+		// — an immediate failure is exactly what "clicking connect does
+		// nothing, no 连接中" was. Each exit retries via its own entry point,
+		// so this branch stays here rather than in the shared selector.
+		if !opts.scanNow {
+			stageMsg(fmt.Sprintf("[%s] 缓存中无可用端点，重新扫描…", label))
+			opts.scanNow = true
+			return runConnectCmd(ctx, opts)
 		}
-		cands = []cachedEndpoint{best}
-	} else {
-		for _, ce := range results {
-			if ce.Working && ce.Endpoint != "" {
-				cands = append(cands, ce)
-			}
-		}
-		if len(cands) > connectMaxAttempts {
-			cands = cands[:connectMaxAttempts]
-		}
-		if len(cands) == 0 {
-			// A cache that is "fresh" but holds no working endpoint is useless to
-			// this connect: the earlier scan may simply have run while this
-			// protocol had nothing (AWG / MASQUE-H2 caches go empty that way, and
-			// then never get refreshed). Rescan once instead of failing instantly
-			// — an immediate failure is exactly what "clicking connect does
-			// nothing, no 连接中" was.
-			if !opts.scanNow {
-				stageMsg(fmt.Sprintf("[%s] 缓存中无可用端点，重新扫描…", label))
-				opts.scanNow = true
-				return runConnectCmd(ctx, opts)
-			}
-			return fmt.Errorf("no working endpoint found")
-		}
+		return fmt.Errorf("no working endpoint found")
 	}
 	stageMsg(fmt.Sprintf("[%s] 可用端点 %d 个，首选 %s (%s %s)",
 		label, len(cands), cands[0].Endpoint, cands[0].Country, cands[0].Colo))
@@ -626,12 +609,7 @@ func runConnectInner(ctx context.Context, opts options) error {
 // — is deliberately gone: on the networks V1 targets Psiphon cannot dial its own
 // servers directly, so a session without an underlay never establishes a tunnel.
 func runConnectPsiphon(ctx context.Context, opts options) error {
-	if opts.mixedPort == 0 {
-		opts.mixedPort = core.DefaultMixedPort
-	}
-	if opts.apiPort == 0 {
-		opts.apiPort = core.DefaultAPIPort
-	}
+	applyDefaultPorts(&opts)
 	// V1 supports Psiphon only on a plain WG/AWG/MASQUE underlay, never on a
 	// chain — a WARP-in-WARP is two WARP devices and Psiphon's SOCKS has no
 	// place in it. Refuse rather than render something undefined.
@@ -665,31 +643,18 @@ func runConnectPsiphon(ctx context.Context, opts options) error {
 	if err != nil {
 		return fmt.Errorf("scan failed: %w", err)
 	}
-	var cands []cachedEndpoint
-	if opts.pick != "" {
-		best, ok := pickForced(results, opts.pick)
-		if !ok {
-			return fmt.Errorf("endpoint %q not in the cached scan (is -proto correct? try --scan-now)", opts.pick)
+	cands, err := selectCandidateEndpoints(results, opts.pick)
+	if err != nil {
+		return err
+	}
+	if len(cands) == 0 {
+		// Nothing usable in the cache/scan: rescan rather than give up.
+		if !opts.scanNow {
+			stageMsg(fmt.Sprintf("[%s] 无可用基础端点，重新扫描…", label))
+			opts.scanNow = true
+			return runConnectPsiphon(ctx, opts)
 		}
-		cands = []cachedEndpoint{best}
-	} else {
-		for _, ce := range results {
-			if ce.Working && ce.Endpoint != "" {
-				cands = append(cands, ce)
-			}
-		}
-		if len(cands) > connectMaxAttempts {
-			cands = cands[:connectMaxAttempts]
-		}
-		if len(cands) == 0 {
-			// Nothing usable in the cache/scan: rescan rather than give up.
-			if !opts.scanNow {
-				stageMsg(fmt.Sprintf("[%s] 无可用基础端点，重新扫描…", label))
-				opts.scanNow = true
-				return runConnectPsiphon(ctx, opts)
-			}
-			return fmt.Errorf("no working endpoint found")
-		}
+		return fmt.Errorf("no working endpoint found")
 	}
 
 	bin, err := core.EnsureBinary(cDir, opts.corePath)
@@ -793,12 +758,7 @@ func runConnectPsiphon(ctx context.Context, opts options) error {
 // relay — becomes the client's final egress. No external OpenVPN binary and no
 // sidecar SOCKS port: dialer-proxy chains the outbounds inside one core.
 func runConnectOpenVPN(ctx context.Context, opts options) error {
-	if opts.mixedPort == 0 {
-		opts.mixedPort = core.DefaultMixedPort
-	}
-	if opts.apiPort == 0 {
-		opts.apiPort = core.DefaultAPIPort
-	}
+	applyDefaultPorts(&opts)
 	// The relay rides the base protocol, so a nested base would need a third
 	// outbound for no benefit. Refuse it here, exactly like Psiphon does.
 	if protoChained(opts.proto) || opts.through != "" {
@@ -825,30 +785,17 @@ func runConnectOpenVPN(ctx context.Context, opts options) error {
 	if err != nil {
 		return fmt.Errorf("scan failed: %w", err)
 	}
-	var cands []cachedEndpoint
-	if opts.pick != "" {
-		best, ok := pickForced(results, opts.pick)
-		if !ok {
-			return fmt.Errorf("endpoint %q not in the cached scan (is -proto correct? try --scan-now)", opts.pick)
+	cands, err := selectCandidateEndpoints(results, opts.pick)
+	if err != nil {
+		return err
+	}
+	if len(cands) == 0 {
+		if !opts.scanNow {
+			stageMsg(fmt.Sprintf("[%s] 无可用基础端点，重新扫描…", label))
+			opts.scanNow = true
+			return runConnectOpenVPN(ctx, opts)
 		}
-		cands = []cachedEndpoint{best}
-	} else {
-		for _, ce := range results {
-			if ce.Working && ce.Endpoint != "" {
-				cands = append(cands, ce)
-			}
-		}
-		if len(cands) > connectMaxAttempts {
-			cands = cands[:connectMaxAttempts]
-		}
-		if len(cands) == 0 {
-			if !opts.scanNow {
-				stageMsg(fmt.Sprintf("[%s] 无可用基础端点，重新扫描…", label))
-				opts.scanNow = true
-				return runConnectOpenVPN(ctx, opts)
-			}
-			return fmt.Errorf("no working endpoint found")
-		}
+		return fmt.Errorf("no working endpoint found")
 	}
 	stageMsg(fmt.Sprintf("[%s] 基础端点 %d 个可用", label, len(cands)))
 

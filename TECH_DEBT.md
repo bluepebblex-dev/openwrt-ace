@@ -11,10 +11,13 @@
 
 ## 待办
 
-- [ ] **D1 · connect.go 四套连接路径重复**（P1）
-  - 证据：`engine/connect.go` 2323 行，`runConnectInner` / `runConnectPsiphon` / `runConnectOpenVPN` / `runConnectTunnet` 四套。阶段文案、端点重试、内核清理、验证逻辑各写各的。
-  - 后果：改一处要同步四处，漏一处就是「某个出口模式特有的 bug」。TunNet 已移除，实际剩三套，重复仍在。
-  - 方向：抽出「探测 → 起核 → 验数据面 → 接管」的公共骨架，出口差异用策略对象注入。**大工程，单独排期，不跟小改动混做。**
+- [ ] **D1 · connect.go 三套连接路径重复**（P1）— **部分推进，未销账**
+  - 证据：`runConnectInner` / `runConnectPsiphon` / `runConnectOpenVPN` 三套（TunNet 已移除）。阶段文案、端点重试、内核清理、验证逻辑各写各的。
+  - 后果：改一处要同步三处，漏一处就是「某个出口模式特有的 bug」。
+  - 方向：抽出「探测 → 起核 → 验数据面 → 接管」的公共骨架，出口差异用策略对象注入。
+  - **已完成（第一批安全抽取）**：新增 `connect_common.go`，抽出 `applyDefaultPorts()`（端口默认值填充，6 行 ×3）和 `selectCandidateEndpoints()`（pick/Working/截断筛选，逐字重复 ×3）；重扫分支因各套入口不同留在调用方。配 9 项纯函数测试，全量回归通过。
+  - **剩余（未动，属 D5 领地）**：重试循环、失败重扫、清理残留 core/系统代理、6 分钟预算 + 看门狗——全是事故后加的防御逻辑，在集成测试网铺够之前不硬抽。`startAndVerify` / `adoptTun` / `probeUnderlaySocks` 已是公共层，不动。
+  - 判定：骨架归一仍需单独排期，本轮不算销账。
 
 - [x] **D2 · 事故驱动开发，教训靠注释传**（P1）— 已销账，见下「已销账」
 
@@ -44,6 +47,7 @@
 
 ## 已销账
 
+- `a542401` — **D1 第一批安全抽取**（P1 部分推进）：新增 `connect_common.go`，抽出 `applyDefaultPorts()` / `selectCandidateEndpoints()`，三套 connect 路径各替换两处；净减 53 行，9 项纯函数测试 + 全量回归通过。骨架归一未完成，台账待办里如实标注。
 - `40bbae8` — **D7 探活基准依赖外部**（P3）：新增 `engine/probe.go` 统一基准 URL，支持 `ACE_PROBE_URLS`（逗号分隔，空白修剪，非法项丢弃，全非法/未设置回退历史默认值）。`lanPlaneProbe` 遍历多个基准，任一通即通过、全失败返回最后一个错误；明文基准 `probePlainURL()` 供 warmup / mihomo url-test / underlay 手写 SOCKS5 / Windows GUI 使用，默认行为与改造前完全一致。`TestProbe*` 6 项覆盖。
 - `40bbae8` — **D2 事故教训靠注释传**（P1）：`lanplane_test.go` 补 3 组事故回归测试——① 基准单点故障不误杀好端点（httptest 模拟 500 + 204）；② `lanIPv4()` 优先 `ip` 命令的 br-lan 地址而非双 NAT 下的 WAN（fake `ip` 脚本）；③ `/var/run/ace-ready` 就绪标记晚到 / 超时 / ctx 取消三种结局。就绪判断拆出可注入路径的 `waitReadyFlag()`。
 - `8f9ae64` — **Go 版本漂移**（P3）：`go.mod` 从 `go 1.26.3` 提到 `go 1.27`，与 CI 的 `go-version: "1.27"` 和本地工具链 `1.27.4` 对齐。
