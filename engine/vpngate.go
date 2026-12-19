@@ -119,6 +119,10 @@ type vpnGateNode struct {
 	// ping, which is often wildly optimistic. omitempty keeps it out of the
 	// cache for nodes that were never probed.
 	LatencyMS int64 `json:"latency_ms,omitempty"`
+	// LatencyMeasured separates "never probed" from a real reading. A value
+	// of zero that was never measured must not render as "0 ms" — that reads as
+	// a fast relay instead of an unknown one. UDP nodes are never TCP-probed.
+	LatencyMeasured bool `json:"latency_measured,omitempty"`
 	// MeasuredBps is this client's own connect-time throughput for the relay
 	// (vpngate-speeds.json), not the API's self-reported speed. It only ranks
 	// candidates; it never excludes one.
@@ -1259,6 +1263,7 @@ func vpnGateCandidatesWithProbe(ctx context.Context, nodes []vpnGateNode, region
 	for i := range valid {
 		if l, ok := lat[valid[i].id()]; ok {
 			valid[i].LatencyMS = l
+			valid[i].LatencyMeasured = true
 		}
 	}
 	// pinNode is a copy appended to the probe list, so the measurement landed on
@@ -1268,6 +1273,7 @@ func vpnGateCandidatesWithProbe(ctx context.Context, nodes []vpnGateNode, region
 	if pinNode != nil {
 		if l, ok := lat[pinNode.id()]; ok {
 			pinNode.LatencyMS = l
+			pinNode.LatencyMeasured = true
 		}
 	}
 
@@ -1758,6 +1764,7 @@ func probeVPNGateLatency(ctx context.Context, nodes []vpnGateNode, dial func(con
 			}
 			_ = conn.Close()
 			n.LatencyMS = time.Since(start).Milliseconds()
+			n.LatencyMeasured = true
 		}(&nodes[i])
 	}
 	wg.Wait()
@@ -1810,6 +1817,64 @@ func sortVPNGateNodesByLatency(nodes []vpnGateNode) {
 		}
 		return a.Speed > b.Speed
 	})
+}
+
+// sortVPNGateNodesByMode exposes the picker's extra sort dimensions without
+// changing the historical default. The default branch is literally the old
+// function, so an unknown/empty mode can never reorder the list by accident.
+func sortVPNGateNodesByMode(nodes []vpnGateNode, mode string) {
+	switch mode {
+	case "rating":
+		sort.SliceStable(nodes, func(i, j int) bool {
+			a, b := nodes[i], nodes[j]
+			if ra, rb := a.classRank(), b.classRank(); ra != rb {
+				return ra < rb
+			}
+			if a.Score != b.Score {
+				return a.Score > b.Score
+			}
+			if a.Speed != b.Speed {
+				return a.Speed > b.Speed
+			}
+			if (a.Proto == "tcp") != (b.Proto == "tcp") {
+				return a.Proto == "tcp"
+			}
+			return a.displayPing() < b.displayPing()
+		})
+	case "speed":
+		sort.SliceStable(nodes, func(i, j int) bool {
+			a, b := nodes[i], nodes[j]
+			if ra, rb := a.classRank(), b.classRank(); ra != rb {
+				return ra < rb
+			}
+			at, bt := vpnGateSpeedTier(a.MeasuredBps), vpnGateSpeedTier(b.MeasuredBps)
+			if at != bt {
+				return at < bt
+			}
+			if a.MeasuredBps != b.MeasuredBps {
+				return a.MeasuredBps > b.MeasuredBps
+			}
+			if a.Speed != b.Speed {
+				return a.Speed > b.Speed
+			}
+			if (a.Proto == "tcp") != (b.Proto == "tcp") {
+				return a.Proto == "tcp"
+			}
+			return a.displayPing() < b.displayPing()
+		})
+	default:
+		sortVPNGateNodesByLatency(nodes)
+	}
+}
+
+// displayPing is the value the picker should show: only a real local probe
+// counts as measured. The API's self-reported Ping is explicitly prefixed
+// with "~" in the UI and must never be presented as our own measurement.
+func (n vpnGateNode) displayPing() int64 {
+	if n.LatencyMeasured && n.LatencyMS > 0 {
+		return n.LatencyMS
+	}
+	return 0
 }
 
 // vpnShortErr trims an error for the one-line popup note.
