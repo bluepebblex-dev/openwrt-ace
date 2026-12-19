@@ -459,14 +459,43 @@ func (s *bridgeSession) handle(m bridgeMsg) bool {
 			}
 		}
 
+	case "vpn_favorite":
+		// Star/unstar one cached relay. Favorites live in their own file so a
+		// pool refresh or a disappearing node cannot silently erase them.
+		var f struct {
+			ID   string `json:"id"`
+			Sort string `json:"sort"`
+		}
+		_ = json.Unmarshal(m.Opts, &f)
+		nodes, _ := loadVPNGateCache()
+		// A star for a relay that has since vanished stays in the user's list, so
+		// unstarring it must work too. Only a brand-new star needs a live node.
+		if !canToggleVPNGateFavorite(f.ID, nodes) {
+			bridgeSend(bridgeEvent{Event: "result", ID: m.ID, OK: false, Error: "节点不在当前列表中，无法收藏"})
+			break
+		}
+		starred, err := toggleVPNGateFavorite(f.ID)
+		if err != nil {
+			bridgeSend(bridgeEvent{Event: "result", ID: m.ID, OK: false, Error: err.Error()})
+			break
+		}
+		d, _ := json.Marshal(map[string]any{
+			"id": f.ID, "starred": starred, "favorites": vpnGateFavoriteIDs(),
+		})
+		bridgeSend(bridgeEvent{Event: "data", Text: "vpn_favorites", Data: d})
+		bridgeSend(bridgeEvent{Event: "result", ID: m.ID, OK: true, Data: d})
+
 	case "vpn_nodes":
 		// Return the cached VPN Gate pool + derived country list (fast, for UI startup).
 		// Normalize nil to empty slices so the JSON reads as [] rather than null.
 		nodes, at := loadVPNGateCache()
-		// Hand the picker a list that is already in "what would be tried
-		// first" order: measured latency, then the API's ping, then class.
-		// Without this the menu shows whatever order the last refresh wrote.
-		sortVPNGateNodesByLatency(nodes)
+		var nopt struct {
+			Sort string `json:"sort"`
+		}
+		_ = json.Unmarshal(m.Opts, &nopt)
+		// Hand the picker a list already in the requested order. The default
+		// branch is the historical order, so old clients see no change.
+		sortVPNGateNodesByMode(nodes, nopt.Sort)
 		countries := vpnGateCountries(nodes)
 		if nodes == nil {
 			nodes = []vpnGateNode{}
@@ -476,7 +505,8 @@ func (s *bridgeSession) handle(m bridgeMsg) bool {
 		}
 		d, _ := json.Marshal(map[string]any{
 			"nodes": nodes, "countries": countries, "at": at.Unix(),
-			"count": len(nodes),
+			"count":     len(nodes),
+			"favorites": vpnGateFavoriteIDs(),
 		})
 		bridgeSend(bridgeEvent{Event: "result", ID: m.ID, OK: true, Data: d})
 
@@ -564,7 +594,8 @@ func (s *bridgeSession) handle(m bridgeMsg) bool {
 			countries := vpnGateCountries(nodes)
 			d, _ := json.Marshal(map[string]any{
 				"nodes": nodes, "countries": countries, "at": time.Now().Unix(),
-				"count": len(nodes),
+				"count":     len(nodes),
+				"favorites": vpnGateFavoriteIDs(),
 			})
 			bridgeSend(bridgeEvent{Event: "data", Text: "vpn_nodes", Data: d})
 			bridgeSend(bridgeEvent{Event: "stage", Text: fmt.Sprintf("VPN Gate 节点获取成功：%d 个节点，%d 个国家", len(nodes), len(countries))})

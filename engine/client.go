@@ -119,16 +119,21 @@ type clientState struct {
 	NodeCity  string `json:"node_city,omitempty"`
 	LatencyMS int64  `json:"latency_ms,omitempty"`
 	TunLatMS  int64  `json:"tun_latency_ms,omitempty"`
-	LossPct   string `json:"loss,omitempty"`
-	Connected bool   `json:"connected"`
-	MixedPort int    `json:"mixed_port"`
-	APIPort   int    `json:"api_port"`
-	CorePID   int    `json:"core_pid,omitempty"`
-	TUN       bool   `json:"tun"`
-	AllowLan  bool   `json:"allow_lan,omitempty"`
-	Family    string `json:"family,omitempty"`
-	StartedAt string `json:"started_at,omitempty"`
-	ProxySnap []byte `json:"proxy_snapshot,omitempty"`
+	// Measured flags keep "never sampled" distinct from a measured zero.
+	// Old clients ignore the new keys; old state files still load because the
+	// flags default to false and are derived from the legacy numeric fields.
+	LatencyMeasured    bool   `json:"latency_measured,omitempty"`
+	TunLatencyMeasured bool   `json:"tun_latency_measured,omitempty"`
+	LossPct            string `json:"loss,omitempty"`
+	Connected          bool   `json:"connected"`
+	MixedPort          int    `json:"mixed_port"`
+	APIPort            int    `json:"api_port"`
+	CorePID            int    `json:"core_pid,omitempty"`
+	TUN                bool   `json:"tun"`
+	AllowLan           bool   `json:"allow_lan,omitempty"`
+	Family             string `json:"family,omitempty"`
+	StartedAt          string `json:"started_at,omitempty"`
+	ProxySnap          []byte `json:"proxy_snapshot,omitempty"`
 	// ProxyWarn records why the WinINET proxy edit failed while the tunnel
 	// itself is verified working (e.g. antivirus proxy-hijack heuristics
 	// blocking the registry write). Empty means the proxy was set normally.
