@@ -9,6 +9,12 @@
 
 ---
 
+## 范围边界（已判定，不再重复排查）
+
+- **LuCI 不接 VPN Gate 节点级收藏/排序**（2026-12-19 取证结论）：控制器 `files/usr/lib/lua/luci/controller/ace.lua` 的 `api_vpn()` 只有 `refresh` / `status` 两个动作；视图只暴露「使用 OpenVPN 出口」「出口地区（国家级下拉）」「刷新节点」。引擎的 `vpn_favorite` 命令与 `vpn_nodes.sort` 参数只由 ACE-Mac 经 bridge 消费。这是 `ace.lua` 开头写明的刻意设计——「只做三件事：渲染页面、把 state.json 变成 JSON、转发 start/stop；真正的连接逻辑在引擎里，这里不复制任何一份」。路由器 UI 按国家级自动挑最快节点，不做逐节点选择。要补属于新增产品需求（需读 1MB 节点缓存 + 新 API + 整套节点列表 UI），不是 bug 修复，未立项不动。
+
+---
+
 ## 待办
 
 - [ ] **D1 · connect.go 三套连接路径重复**（P1）— **部分推进，未销账**
