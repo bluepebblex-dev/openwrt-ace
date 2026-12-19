@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -25,10 +26,6 @@ import (
 // 接管层（fw zone + dnsmasq 上游）的落地由 init.d 的就绪标记
 // /var/run/ace-ready 负责（post_up 加完 zone 后 touch，引擎 adoptTun 等它），
 // 本文件负责持续验证 TUN 数据面与全屋 DNS 链路活着，死了就自动下线还原。
-
-// probeURL 是探测端点：204 无内容，响应极小，且域名按分流规则出国 ——
-// 在 bypass 模式下走 WARP，正好验证「出国流量走代理」这条路本身。
-const probeURL = "https://www.gstatic.com/generate_204"
 
 // lanIPv4 returns the router's LAN address (br-lan 192.168.50.1 on the
 // reference hardware), or "" when nothing private can be found. The router
@@ -100,19 +97,29 @@ func lanPlaneProbe(ctx context.Context, timeout time.Duration) error {
 			return http.ErrUseLastResponse
 		},
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, probeURL, nil)
-	if err != nil {
-		return err
+	// 任一基准通即判定隧道活着。全部失败时返回最后一个错误，保留可读的
+	// 失败原因（超时 / 5xx）供上层日志与自愈决策使用。
+	var lastErr error
+	for _, target := range probeURLs() {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		resp.Body.Close()
+		if resp.StatusCode >= 500 {
+			lastErr = fmt.Errorf("探测端点 %s: HTTP %d", target, resp.StatusCode)
+			continue
+		}
+		return nil
 	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 500 {
-		return fmt.Errorf("探测端点 %d", resp.StatusCode)
-	}
-	return nil
+	return lastErr
 }
 
 // dnsPlaneProbe asks the LAN resolver (dnsmasq, whose upstream is our core in
@@ -172,9 +179,16 @@ const routerReadyFlagPath = "/var/run/ace-ready"
 // captured the default route by then, and every forwarded LAN packet is
 // dropped by fw4 until the zone lands.
 func waitRouterReadyFlag(ctx context.Context, timeout time.Duration) bool {
+	return waitReadyFlag(ctx, timeout, routerReadyFlagPath)
+}
+
+// waitReadyFlag 是 waitRouterReadyFlag 的可注入版本。真机路径写死在
+// /var/run/ace-ready，测试用临时文件覆盖，才能回归「post_up 晚到几十秒」
+// 这个 2026-11-19 事故里最容易写错的一环。
+func waitReadyFlag(ctx context.Context, timeout time.Duration, path string) bool {
 	deadline := time.Now().Add(timeout)
 	for {
-		if _, err := os.Stat(routerReadyFlagPath); err == nil {
+		if _, err := os.Stat(path); err == nil {
 			return true
 		}
 		if time.Now().After(deadline) || ctx.Err() != nil {

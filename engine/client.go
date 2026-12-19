@@ -895,7 +895,7 @@ func renderClientConfig(opts options, ce cachedEndpoint, run protoRun) ([]byte, 
 		return []byte(b.String()), nil
 	}
 	fmt.Fprintf(&b, "  - name: WARP\n    type: select\n    proxies:\n      - %s\n      - DIRECT\n", egressName)
-	fmt.Fprintf(&b, "  - name: auto\n    type: url-test\n    url: http://www.gstatic.com/generate_204\n    interval: 300\n    tolerance: 50\n    proxies:\n      - %s\n", egressName)
+	fmt.Fprintf(&b, "  - name: auto\n    type: url-test\n    url: %s\n    interval: 300\n    tolerance: 50\n    proxies:\n      - %s\n", probePlainURL(), egressName)
 	b.WriteString("rules:\n")
 	for _, r := range routeRules(opts, "WARP") {
 		fmt.Fprintf(&b, "  - %s\n", r)

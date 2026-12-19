@@ -1036,7 +1036,7 @@ func warmupOpenVPN(ctx context.Context, mixedPort int, label string) error {
 	}
 	// Plain HTTP on purpose: the exit only has to prove it forwards bytes, and
 	// a TLS handshake through a 1s-RTT relay adds time to every attempt.
-	target := "http://www.gstatic.com/generate_204"
+	target := probePlainURL()
 	deadline := time.Now().Add(openvpnWarmupWindow)
 	started := time.Now()
 	attempts := 0
@@ -1233,10 +1233,6 @@ func connectPsiphonOn(ctx context.Context, opts options, ce cachedEndpoint, run 
 	return state, nil
 }
 
-// underlayProbeHost is a tiny, reliable HTTP endpoint: gstatic's generate_204
-// answers 204 with an empty body, so the status line alone is a full round-trip.
-const underlayProbeHost = "www.gstatic.com:80"
-
 // probeUnderlaySocks proves the underlay actually carries data end to end: it
 // opens a SOCKS5 connection through the base protocol's dedicated localhost SOCKS
 // and requires a real HTTP response. A bare SOCKS CONNECT is NOT enough — for a
@@ -1247,13 +1243,17 @@ func probeUnderlaySocks(ctx context.Context, port int, timeout time.Duration) er
 	if port <= 0 {
 		return fmt.Errorf("underlay socks 端口未知")
 	}
-	conn, err := socks5Dial(ctx, port, underlayProbeHost, timeout)
+	addr, path, err := probeUnderlayTarget()
+	if err != nil {
+		return err
+	}
+	conn, err := socks5Dial(ctx, port, addr, timeout)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(timeout))
-	if _, err := fmt.Fprintf(conn, "GET /generate_204 HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", underlayProbeHost); err != nil {
+	if _, err := fmt.Fprintf(conn, "GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", path, addr); err != nil {
 		return fmt.Errorf("underlay 写入失败: %w", err)
 	}
 	line, err := bufio.NewReader(conn).ReadString('\n')

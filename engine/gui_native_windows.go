@@ -803,7 +803,7 @@ func (u *natUI) statusLoop() {
 			} else {
 				tunnelFails++
 			}
-			if d, err := core.ProxyDelay(st.APIPort, "WARP", "http://www.gstatic.com/generate_204"); err == nil {
+			if d, err := core.ProxyDelay(st.APIPort, "WARP", probePlainURL()); err == nil {
 				lat = d
 			}
 			if u2, d2, err := core.Traffic(st.APIPort); err == nil {

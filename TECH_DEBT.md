@@ -16,10 +16,7 @@
   - 后果：改一处要同步四处，漏一处就是「某个出口模式特有的 bug」。TunNet 已移除，实际剩三套，重复仍在。
   - 方向：抽出「探测 → 起核 → 验数据面 → 接管」的公共骨架，出口差异用策略对象注入。**大工程，单独排期，不跟小改动混做。**
 
-- [ ] **D2 · 事故驱动开发，教训靠注释传**（P1）
-  - 证据：58 处「事故 / 踩坑 / 曾经」注释；2026-11-19 单日 16 次提交。典型：`lanplane.go` 给探测包绑 LAN IP 想模拟客户端 → 包不匹配 auto-route → 从 WAN 明文出去访问 gstatic → 误杀好端点 → connect 无限循环。
-  - 后果：真机防火墙 / 路由层的行为测试覆盖不到，同一个坑可能再踩。
-  - 方向：给关键事故场景补集成测试（哪怕用 fake 命令模拟 `ip` / `nft`）；README 事故复盘保持更新。
+- [x] **D2 · 事故驱动开发，教训靠注释传**（P1）— 已销账，见下「已销账」
 
 - [ ] **D3 · 平台职责混在一起**（P2）
   - 证据：31 个 `//go:build windows`，`gui_native_windows.go` 2671 行；同一二进制同时是 OpenWrt 路由器服务、Windows GUI、macOS 壳的后端。
@@ -41,15 +38,14 @@
   - 豁免理由：ip-api.com 免费版没有 HTTPS；注释明说这是「CF TLS 不可达时的兜底」，且用于 IP / 地区归类，不传凭证。**不改**，除非换付费服务或自建端点。
   - 方向：如要消除，换成可配的 HTTPS 端点，保留 HTTP 兜底作 last resort。
 
-- [ ] **D7 · 探活基准依赖外部**（P3）
-  - 证据：`http://www.gstatic.com/generate_204` 作为连通性 / 出口验证基准；代理规则把它送出国。
-  - 后果：该端点不可达时误判。
-  - 方向：允许配置多个基准 URL，任一通即可。
+- [x] **D7 · 探活基准依赖外部**（P3）— 已销账，见下「已销账」
 
 ---
 
 ## 已销账
 
+- `40bbae8` — **D7 探活基准依赖外部**（P3）：新增 `engine/probe.go` 统一基准 URL，支持 `ACE_PROBE_URLS`（逗号分隔，空白修剪，非法项丢弃，全非法/未设置回退历史默认值）。`lanPlaneProbe` 遍历多个基准，任一通即通过、全失败返回最后一个错误；明文基准 `probePlainURL()` 供 warmup / mihomo url-test / underlay 手写 SOCKS5 / Windows GUI 使用，默认行为与改造前完全一致。`TestProbe*` 6 项覆盖。
+- `40bbae8` — **D2 事故教训靠注释传**（P1）：`lanplane_test.go` 补 3 组事故回归测试——① 基准单点故障不误杀好端点（httptest 模拟 500 + 204）；② `lanIPv4()` 优先 `ip` 命令的 br-lan 地址而非双 NAT 下的 WAN（fake `ip` 脚本）；③ `/var/run/ace-ready` 就绪标记晚到 / 超时 / ctx 取消三种结局。就绪判断拆出可注入路径的 `waitReadyFlag()`。
 - `8f9ae64` — **Go 版本漂移**（P3）：`go.mod` 从 `go 1.26.3` 提到 `go 1.27`，与 CI 的 `go-version: "1.27"` 和本地工具链 `1.27.4` 对齐。
 - `8f9ae64` — **镜像源硬编码**（P3）：`download.go` / `geodata.go` 的 `ghfast.top` / `ghproxy.net` 改为 `downloadMirrors()` 统一读取，支持 `ACE_MIRRORS` 环境变量覆盖（逗号分隔，空值禁用镜像、仅走官方源）。默认行为不变，已加 `TestDownloadMirrors`。
 - `04b485f` 之前 — **TunNet 跨端分裂**（原 P0）：桌面端 `ACE-Mac` 与引擎 `openwrt-ace` 两侧的 TunNet 接入全部删除，两端零残留，`go vet` / `go build` / `go test ./...` 全过。
