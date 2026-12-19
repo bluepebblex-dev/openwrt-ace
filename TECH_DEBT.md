@@ -35,10 +35,11 @@
   - 后果：改网络逻辑要同时考虑三个前端，编译矩阵复杂。
   - 方向：把 GUI 拆成独立 cmd / 模块，engine 只留纯后端。**大重构，需评估兼容性。**
 
-- [ ] **D4 · 配置双写**（P2）
+- [ ] **D4 · 配置双写**（P2）— **部分推进，未销账**（`e8ef8f6`）
   - 证据：`state.json` + `settings.json` 两份，write-rename + filelock + 两进程共享；注释自承「GUI 每 2 秒读一次」，截断写入曾让界面闪断连状态。
   - 后果：缓存一致性问题，只缓解未根治。
-  - 方向：统一为单一真相源 + 事件通知；保留 write-rename 和 filelock 的教训。
+  - **已完成（双桥丢更新堵漏）**：`filelock` 只防截断不防丢更新——两个 bridge 各自 load 整份 settings.json 再全量写回，后写的会冲掉先写的字段。`mergeSettings()` 改为在同一把锁内 load→按 key overlay→normalize→原子写，`settings_set` 切到补丁语义；全字段 payload 仍逐字节等价于旧行为。3 项测试 + 突变验证。`e8ef8f6`。
+  - **剩余（未销账）**：`state.json` / `settings.json` 仍是两个独立文件、无事务；GUI 侧 `u.mutateSettings` 仍是改内存快照再全量写，跨进程竞态只在 bridge 入口堵住。统一单一真相源 + 事件通知仍是方向，属架构级改动，需单独立项评估；保留 write-rename 和 filelock 的教训。
 
 - [ ] **D5 · 状态机补丁堆**（P3）
   - 证据：6 分钟连接总预算 + health 看门狗 + owner lock + 三层安全网 + LAN 失联自愈重启。每层都是事故后加的。
@@ -56,6 +57,7 @@
 
 ## 已销账
 
+- `e8ef8f6` — **D4 双桥 settings 丢更新堵漏**（P2 部分推进，非 D4 完全销账）：`settings_set` 从「整份覆盖」改为「按 key 合并」。新增 `mergeSettings()`，在同一把 filelock 内完成 load → overlay 显式 key → normalize → 原子写；`writeSettingsFile` / `writeSettingsUnlocked` 拆分避免 flock 不可重入。全字段 payload（所有现有客户端都发全字段）结果与 `saveSettings` 逐字节一致。3 项测试钉死：部分补丁保留未提及字段、全字段 payload 等价、非对象 payload 拒绝且文件不变；突变验证去掉 overlay 后测试立刻红。`go test ./...` / `go vet` / `go build` / `GOOS=windows` 交叉编译全绿。
 - `2094bae` — **编排层契约测试**（P1，补测试盲区）：新增 `engine/connect_contract_test.go`，用 go/ast 解析三套路径的 AST（注释自动忽略），钉死失败分类差异与公共骨架调用。**突变验证**：独立 worktree 重做强制合并 Psiphon 实验，190+ 行为测试全绿而契约测试立刻红（3 项命中）。这是"行为测试抓不住跨出口漂移"这个盲区的直接补丁。
 - `7b2b73f` — **D1 骨架归一专轮**（P1 部分推进）：新增 `engine/connect_skeleton.go`，抽出三套 connect 路径里逐字相同的骨架块——`sweepStaleProcesses()`（清理残留内核 + 释放会话端口，×3）、`persistStateChecked()`（状态落盘 + 告警，×3）、`emitStatusAndGuard()`（状态行 + 代理拦截提示 + TUN 提示 + 会话守护，×3）。Inner 的 ProxyWarn/GOOS 差异由 `proxyWarn` / `tunWarn` 参数显式留在调用方，Psiphon/OpenVPN 传 false，行为逐字不变。`connect.go` 净减 37 行。新增 2 项输出契约测试；突变测试去掉 proxyWarn 闸门测试立刻红、恢复全绿，网有效。**重试循环与失败分类刻意不合并**（语义差异，见 D1「方向」），编排层仍三套。
 - `44a6bd7` — **D2 网第二批：事故相关纯函数补网**（P1，零生产代码改动）：新增 `engine/defense_pure_test.go`，给事故复盘里写了却零覆盖的纯判定补测试——`domesticDNS`/`foreignDNS`/`isDomesticResolver`（DNS 不抢53 事故的分流核心）、`parseEchoSeq`/`parseEchoSeqFor`（ICMP 数据面回包解析，含 v4/v6 族匹配）、`isV6Addr`、`pingSummary`/`lossFraction`。8 个测试函数含 20+ 子测试。做突变测试验证网有效：把 `domesticDNS` 判定注入一个字符的 bug，5 个用例立刻红，恢复后全绿。骨架归一仍未开始。
