@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -28,9 +29,24 @@ const (
 	geoDataTagURL = "https://github.com/" + geoDataRepo + "/releases/download/latest/"
 )
 
-// geoMirrors are the same hosts the pinned core download uses, tried in order
-// after the official source.
-var geoMirrors = []string{"https://ghfast.top/", "https://ghproxy.net/"}
+// geoMirrors are the fallback hosts tried in order after the official source.
+// ACE_MIRRORS overrides them with a comma-separated list; an empty value means
+// "no mirrors" (official source only). The default keeps the historical hosts
+// so an existing install behaves exactly as before.
+var defaultGeoMirrors = []string{"https://ghfast.top/", "https://ghproxy.net/"}
+
+func downloadMirrors() []string {
+	if raw, ok := os.LookupEnv("ACE_MIRRORS"); ok {
+		var out []string
+		for _, s := range strings.Split(raw, ",") {
+			if s = strings.TrimSpace(s); s != "" {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	return defaultGeoMirrors
+}
 
 // geoAssets are the files mihomo needs, in download order.
 var geoAssets = []struct {
@@ -84,7 +100,7 @@ func DownloadGeoData(ctx context.Context, dir string, logf func(string), force b
 		// core download. Each candidate must pass the size floor on its own.
 		var lastErr error
 		ok := false
-		for _, base := range append([]string{""}, geoMirrors...) {
+		for _, base := range append([]string{""}, downloadMirrors()...) {
 			url := base + geoDataTagURL + a.Name
 			logf(fmt.Sprintf("下载 %s（%s）…", a.Name, url))
 			n, err := fetchToFile(ctx, client, url, dst, a.Min)

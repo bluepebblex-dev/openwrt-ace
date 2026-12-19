@@ -1,6 +1,6 @@
 module github.com/bluepebblex-dev/openwrt-ace/engine
 
-go 1.26.3
+go 1.27
 
 require (
 	github.com/amnezia-vpn/amneziawg-go v0.2.20-0.20260709022233-c1e9bb3758e7

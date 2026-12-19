@@ -148,11 +148,10 @@ func downloadRelease(workDir string) error {
 	if isPinned {
 		// Mirrors are only candidates for the pinned version: that is the one
 		// whose bytes we can actually verify.
-		urls = append(urls,
-			direct,
-			"https://ghfast.top/"+direct,
-			"https://ghproxy.net/"+direct,
-		)
+		urls = append(urls, direct)
+		for _, mirror := range downloadMirrors() {
+			urls = append(urls, mirror+direct)
+		}
 	} else {
 		// 新版本没有内嵌摘要，只走官方直链，不碰镜像（无校验的镜像不可信）。
 		urls = append(urls, direct)

@@ -49,3 +49,26 @@ func TestGeoDataReady(t *testing.T) {
 		t.Fatal("missing geoip.metadb reported ready")
 	}
 }
+
+func TestDownloadMirrors(t *testing.T) {
+	// Unset: historical default, unchanged behaviour for existing installs.
+	if err := os.Unsetenv("ACE_MIRRORS"); err != nil {
+		t.Fatal(err)
+	}
+	if got := downloadMirrors(); len(got) != len(defaultGeoMirrors) {
+		t.Fatalf("unset override should use defaults, got %v", got)
+	}
+
+	// Explicit empty: disables mirrors, official source only.
+	t.Setenv("ACE_MIRRORS", "")
+	if got := downloadMirrors(); len(got) != 0 {
+		t.Fatalf("empty override should disable mirrors, got %v", got)
+	}
+
+	// Custom list: comma-separated, whitespace trimmed, empty entries dropped.
+	t.Setenv("ACE_MIRRORS", " https://m1.example/, ,https://m2.example/ ")
+	got := downloadMirrors()
+	if len(got) != 2 || got[0] != "https://m1.example/" || got[1] != "https://m2.example/" {
+		t.Fatalf("custom mirrors parsed wrong: %v", got)
+	}
+}
