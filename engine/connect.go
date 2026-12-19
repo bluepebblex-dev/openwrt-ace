@@ -509,8 +509,7 @@ func runConnectInner(ctx context.Context, opts options) error {
 	// hand them back as "working" to the next connect.
 	failed := make(map[string]bool)
 	for i, ce := range cands {
-		if elapsed := time.Since(budgetStart); elapsed > connectBudget {
-			lastErr = fmt.Errorf("连接总超时：%.0f 分钟内已试 %d 个端点均未通过验证（链路持续不可用）", elapsed.Minutes(), i)
+		if lastErr = connectBudgetError(budgetStart, time.Now(), i, connectBudget); lastErr != nil {
 			if serviceManaged() {
 				stopRouterService(func(string) {})
 			}
@@ -575,7 +574,7 @@ func runConnectInner(ctx context.Context, opts options) error {
 
 	// Every cached candidate failed: the cache is stale as a whole, not just
 	// one endpoint. A fresh scan heals it for this connect and every later one.
-	if opts.pick == "" && !opts.scanNow {
+	if shouldRescanAllFailed(opts.pick, opts.scanNow) {
 		stageMsg(fmt.Sprintf("[%s] 缓存端点全部失活，重新扫描端点，约 1-2 分钟…", label))
 		opts.scanNow = true
 		// A chain pins its outer endpoint once, so when every inner candidate
@@ -744,7 +743,7 @@ func runConnectPsiphon(ctx context.Context, opts options) error {
 	// Every candidate failed: the scan snapshot is stale as a whole. Rescan
 	// once (as runConnectCmd does) instead of reporting a dead network — a
 	// fresh sweep is what finds endpoints the last one missed.
-	if opts.pick == "" && !opts.scanNow {
+	if shouldRescanAllFailed(opts.pick, opts.scanNow) {
 		stageMsg(fmt.Sprintf("[%s] 基础端点全部不通，重新扫描端点…", label))
 		opts.scanNow = true
 		return runConnectPsiphon(ctx, opts)
@@ -960,7 +959,7 @@ func runConnectOpenVPN(ctx context.Context, opts options) error {
 	}
 	// Every combination failed: the snapshot may be stale on both axes. One
 	// fresh scan and a forced VPN Gate refetch, then report honestly.
-	if opts.pick == "" && !opts.scanNow {
+	if shouldRescanAllFailed(opts.pick, opts.scanNow) {
 		stageMsg(fmt.Sprintf("[%s] 全部组合失败，重新扫描基础端点并刷新 VPN Gate 节点…", label))
 		opts.scanNow = true
 		return runConnectOpenVPN(ctx, opts)

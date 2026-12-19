@@ -157,7 +157,14 @@ func dnsPlaneProbe(ctx context.Context, timeout time.Duration) error {
 // routerDeployed reports whether the OpenWrt service script exists, i.e. this
 // binary is running on the router where init.d owns the takeover layers.
 func routerDeployed() bool {
-	_, err := exec.LookPath("/etc/init.d/ace")
+	return routerDeployedAt("/etc/init.d/ace")
+}
+
+// routerDeployedAt 是 routerDeployed 的可注入版本。真机路径写死在
+// /etc/init.d/ace，CI 上永远不存在；测试用临时脚本覆盖，才能回归「托管会话
+// 才走 init.d stop 保底还原」这条分支——不依赖真机也能钉死判定。
+func routerDeployedAt(path string) bool {
+	_, err := exec.LookPath(path)
 	return err == nil
 }
 
@@ -203,13 +210,21 @@ func waitReadyFlag(ctx context.Context, timeout time.Duration, path string) bool
 // fallback the user asked for: whatever breaks, ace must take ITSELF offline
 // so the LAN comes back and the admin page stays reachable.
 func stopRouterService(logf func(string)) {
-	if !routerDeployed() {
+	stopRouterServiceAt("/etc/init.d/ace", logf)
+}
+
+// stopRouterServiceAt 是 stopRouterService 的可注入版本：脚本路径可由测试覆盖。
+// 真机走 /etc/init.d/ace；测试用一个 fake 脚本记录 stop 是否真的被调用，回归
+// 「托管会话失败时 ace 自我下线、保底还原 LAN」这条事故分支——不必真在路由器
+// 上跑。drain 延迟保持与真机一致（500ms），测试容忍这个量级。
+func stopRouterServiceAt(path string, logf func(string)) {
+	if !routerDeployedAt(path) {
 		return
 	}
 	logf("LAN 数据面持续不通，触发 init.d stop 自动还原（保底生效）")
 	go func() {
 		// Stop kills this guard process too; give the reply a beat to drain.
 		time.Sleep(500 * time.Millisecond)
-		_ = exec.Command("/etc/init.d/ace", "stop").Run()
+		_ = exec.Command(path, "stop").Run()
 	}()
 }
