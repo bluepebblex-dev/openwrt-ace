@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -246,17 +247,80 @@ func saveSettings(s clientSettings) error {
 	}
 	// Two bridges can save preferences concurrently. Lock + atomic rename keeps
 	// readers from ever seeing a truncated settings.json.
+	return writeSettingsFile(p, raw)
+}
+
+// writeSettingsFile is the atomic part shared by saveSettings and mergeSettings.
+// Callers that read before writing must do that inside the same lock (see
+// mergeSettings); this helper alone only guarantees readers never see a
+// truncated file, not that a read-modify-write can't lose an update.
+func writeSettingsFile(p string, raw []byte) error {
+	return filelock.WithLock(p, func() error { return writeSettingsUnlocked(p, raw) })
+}
+
+// writeSettingsUnlocked is the raw write. The caller must already hold the lock.
+func writeSettingsUnlocked(p string, raw []byte) error {
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, p); err != nil {
+		return err
+	}
+	// The elevated bridge may be the writer; the GUI still has to read it.
+	fsowner.AdoptSibling(p)
+	return nil
+}
+
+// mergeSettings applies a settings_set payload as a patch: only the keys the
+// caller actually sent are replaced, everything else is kept from the file on
+// disk. This closes the lost-update hole in the two-bridge setup. A full payload
+// (which is what every current client sends) contains every key, so its result
+// is byte-for-byte the same as saveSettings — the change is backward compatible.
+//
+// The read, overlay, normalize and write all happen inside one filelock: doing
+// the read outside would just move the race from the write to the load.
+func mergeSettings(patch json.RawMessage) error {
+	var incoming map[string]json.RawMessage
+	if err := json.Unmarshal(patch, &incoming); err != nil {
+		return err
+	}
+	if incoming == nil {
+		return errors.New("settings_set: expected a JSON object")
+	}
+
+	p, err := settingsPath()
+	if err != nil {
+		return err
+	}
 	return filelock.WithLock(p, func() error {
-		tmp := p + ".tmp"
-		if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		merged := make(map[string]json.RawMessage)
+		if raw, err := os.ReadFile(p); err == nil {
+			if err := json.Unmarshal(raw, &merged); err != nil {
+				// A corrupt file was already treated as "defaults" by loadSettings;
+				// do the same here instead of refusing every later save.
+				merged = make(map[string]json.RawMessage)
+			}
+		} else if !os.IsNotExist(err) {
 			return err
 		}
-		if err := os.Rename(tmp, p); err != nil {
+		for k, v := range incoming {
+			merged[k] = v
+		}
+		raw, err := json.Marshal(merged)
+		if err != nil {
 			return err
 		}
-		// The elevated bridge may be the writer; the GUI still has to read it.
-		fsowner.AdoptSibling(p)
-		return nil
+		var s clientSettings
+		if err := json.Unmarshal(raw, &s); err != nil {
+			return err
+		}
+		s.normalize()
+		out, err := json.MarshalIndent(s, "", "  ")
+		if err != nil {
+			return err
+		}
+		return writeSettingsUnlocked(p, out)
 	})
 }
 

@@ -168,3 +168,112 @@ func TestSettingsRoutingMigration(t *testing.T) {
 		}
 	}
 }
+
+// TestMergeSettingsPatchKeepsUnmentionedKeys pins the D4 fix: two bridges
+// share settings.json, and a partial settings_set from one must not wipe what
+// the other just wrote. The old full-file overwrite lost those updates even
+// though the filelock kept the file itself intact.
+func TestMergeSettingsPatchKeepsUnmentionedKeys(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("WARP_CLIENT_HOME", dir)
+
+	base := defaultSettings()
+	base.Theme = themeDark
+	base.MixedPort = 1080
+	base.DomainDirect = "localhost,internal.example"
+	base.Starred = []string{"1.2.3.4:443"}
+	if err := saveSettings(base); err != nil {
+		t.Fatalf("saveSettings: %v", err)
+	}
+
+	if err := mergeSettings(json.RawMessage(`{"theme":"light"}`)); err != nil {
+		t.Fatalf("mergeSettings: %v", err)
+	}
+	got := loadSettings()
+	if got.Theme != themeLight {
+		t.Errorf("theme = %q, want light", got.Theme)
+	}
+	if got.MixedPort != 1080 {
+		t.Errorf("mixed port = %d, want the untouched 1080", got.MixedPort)
+	}
+	if got.DomainDirect != base.DomainDirect {
+		t.Errorf("domain_direct = %q, want %q", got.DomainDirect, base.DomainDirect)
+	}
+	if len(got.Starred) != 1 || got.Starred[0] != "1.2.3.4:443" {
+		t.Errorf("starred = %v, want %v", got.Starred, base.Starred)
+	}
+}
+
+// TestMergeSettingsFullPayloadMatchesSave is the backward-compat contract:
+// every current client sends the whole settings object, so patch semantics
+// must produce exactly the same file as the old full overwrite.
+func TestMergeSettingsFullPayloadMatchesSave(t *testing.T) {
+	full := defaultSettings()
+	full.Theme = themeDark
+	full.Lang = langEN
+	full.OpenVPN = true
+	full.OpenVPNRegion = "jp"
+	full.DomainProxy = "example.com"
+	raw, err := json.Marshal(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dirA := t.TempDir()
+	t.Setenv("WARP_CLIENT_HOME", dirA)
+	if err := saveSettings(full); err != nil {
+		t.Fatalf("saveSettings: %v", err)
+	}
+	want, err := os.ReadFile(filepath.Join(dirA, settingsName))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dirB := t.TempDir()
+	t.Setenv("WARP_CLIENT_HOME", dirB)
+	stale := defaultSettings()
+	stale.Pin = "2606:4700::1"
+	stale.DomainDirect = "stale.example"
+	if err := saveSettings(stale); err != nil {
+		t.Fatalf("seed saveSettings: %v", err)
+	}
+	if err := mergeSettings(raw); err != nil {
+		t.Fatalf("mergeSettings: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(dirB, settingsName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(want) {
+		t.Errorf("full payload merge differs from saveSettings\n got: %s\nwant: %s", got, want)
+	}
+}
+
+// TestMergeSettingsRejectsNonObject makes sure a malformed payload can't
+// silently reinitialize the file to defaults.
+func TestMergeSettingsRejectsNonObject(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		patch string
+	}{
+		{"array", `[]`},
+		{"null", `null`},
+		{"string", `"theme"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("WARP_CLIENT_HOME", dir)
+			base := defaultSettings()
+			base.MixedPort = 1234
+			if err := saveSettings(base); err != nil {
+				t.Fatal(err)
+			}
+			if err := mergeSettings(json.RawMessage(tc.patch)); err == nil {
+				t.Fatal("mergeSettings accepted a non-object payload")
+			}
+			if got := loadSettings().MixedPort; got != 1234 {
+				t.Errorf("file was modified after rejected patch: mixed port = %d", got)
+			}
+		})
+	}
+}

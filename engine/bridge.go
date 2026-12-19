@@ -372,10 +372,11 @@ func (s *bridgeSession) handle(m bridgeMsg) bool {
 		bridgeSend(bridgeEvent{Event: "result", ID: m.ID, OK: true, Data: b})
 
 	case "settings_set":
-		var st clientSettings
-		if err := json.Unmarshal(m.Opts, &st); err != nil {
-			bridgeSend(bridgeEvent{Event: "result", ID: m.ID, OK: false, Error: err.Error()})
-		} else if err := saveSettings(st); err != nil {
+		// Patch semantics: keep keys this caller didn't send. Two bridges share
+		// settings.json, and a full-file overwrite from one of them used to wipe
+		// whatever the other had just written. Full payloads still overwrite every
+		// key, so existing clients behave exactly as before.
+		if err := mergeSettings(m.Opts); err != nil {
 			bridgeSend(bridgeEvent{Event: "result", ID: m.ID, OK: false, Error: err.Error()})
 		} else {
 			bridgeSend(bridgeEvent{Event: "result", ID: m.ID, OK: true})
