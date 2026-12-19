@@ -474,10 +474,7 @@ func runConnectInner(ctx context.Context, opts options) error {
 	// ports, and every endpoint of this connect then fails with "port still in
 	// use" no matter how good it is. state.json remembers one PID and is not
 	// even written when the crash comes first, so sweep by binary path.
-	if n := core.KillStaleCores(bin); n > 0 {
-		stageMsg(fmt.Sprintf("[%s] 清理了 %d 个残留内核进程", label, n))
-	}
-	releaseSessionPorts(label, opts.mixedPort, opts.apiPort)
+	sweepStaleProcesses(bin, label, opts.mixedPort, opts.apiPort)
 	// A previous core can outlive its client (crash, kill -9 of the GUI): it
 	// keeps the mixed/api ports bound and the new core fails to serve. Reap
 	// any recorded PID before spawning our own — KillByPID verifies the image
@@ -524,23 +521,13 @@ func runConnectInner(ctx context.Context, opts options) error {
 			if staleUsed {
 				refreshStaleCache(opts, results, ce, failed)
 			}
-			if err := saveState(state); err != nil {
-				fmt.Fprintln(os.Stderr, errPal.warn("state not persisted: "+err.Error()))
-			}
+			persistStateChecked(state)
 			stageMsg(fmt.Sprintf("[%s] 连接成功", label))
-			fmt.Fprintln(os.Stderr, errPal.ok(state.statusLine()))
-			if state.ProxyWarn != "" {
-				fmt.Fprintln(os.Stderr, errPal.warn("系统代理设置被拦截: "+state.ProxyWarn))
-				fmt.Fprintln(os.Stderr, errPal.warn(fmt.Sprintf("请手动把系统/浏览器代理指向 127.0.0.1:%d，或将本程序加入安全软件白名单后重连", opts.mixedPort)))
-			}
 			// Desktop only: macOS and Windows need elevation to create the
 			// device, so a TUN session without it is suspect. On Linux the
 			// device is already up by the time this line runs (adoptTun waits
 			// for it), and printing the warning there tells a router operator
 			// to go fix a permission problem that does not exist.
-			if opts.tunMode && runtime.GOOS != "linux" {
-				fmt.Fprintln(os.Stderr, errPal.warn("TUN mode requires running with administrator rights"))
-			}
 			// A CLI connect returns while its core keeps serving, so no process
 			// of ours is left to notice the moment the endpoint stops passing
 			// traffic - the "connected, nothing loads" state this whole file
@@ -549,9 +536,7 @@ func runConnectInner(ctx context.Context, opts options) error {
 			// takes ownership of its own sessions from its status loop.
 			// The settings page's "auto repair" switch is the one way out: with
 			// it off the session simply is not watched.
-			if !opts.noGuard {
-				ensureSessionGuard(state)
-			}
+			emitStatusAndGuard(state, opts, true, opts.tunMode && runtime.GOOS != "linux")
 			return nil
 		}
 		lastErr = serr
@@ -668,10 +653,7 @@ func runConnectPsiphon(ctx context.Context, opts options) error {
 	// Sweeping by binary name comes first because state.json only ever holds
 	// one pid and is not written at all when a session dies before saving —
 	// exactly the leftover that then owns the mixed port forever.
-	if n := core.KillStaleCores(bin); n > 0 {
-		stageMsg(fmt.Sprintf("[%s] 清理了 %d 个残留内核进程", label, n))
-	}
-	releaseSessionPorts(label, opts.mixedPort, opts.apiPort)
+	sweepStaleProcesses(bin, label, opts.mixedPort, opts.apiPort)
 	if st, lerr := loadState(); lerr == nil {
 		if st.Connected && !st.TUN && len(st.ProxySnap) > 0 {
 			var snap core.ProxySnapshot
@@ -717,21 +699,13 @@ func runConnectPsiphon(ctx context.Context, opts options) error {
 		stageMsg(fmt.Sprintf("[%s] 连接基础端点 %s（第 %d/%d 个）…", label, ce.Endpoint, i+1, len(cands)))
 		state, serr := connectPsiphonOn(ctx, opts, ce, run, bin, cDir, label, launch)
 		if serr == nil {
-			if err := saveState(state); err != nil {
-				fmt.Fprintln(os.Stderr, errPal.warn("state not persisted: "+err.Error()))
-			}
+			persistStateChecked(state)
 			stageMsg(fmt.Sprintf("[%s] 连接成功（出口 = Psiphon）", label))
-			fmt.Fprintln(os.Stderr, errPal.ok(state.statusLine()))
-			if opts.tunMode {
-				fmt.Fprintln(os.Stderr, errPal.warn("TUN mode requires running with administrator rights"))
-			}
 			// A CLI connect returns while both cores keep serving, so the session
 			// outlives this process and needs exactly one watcher. The guard is
 			// Psiphon-aware: it repairs a Psiphon session by restarting Psiphon,
 			// never by rotating the underlay (see psiphon_health.go).
-			if !opts.noGuard {
-				ensureSessionGuard(state)
-			}
+			emitStatusAndGuard(state, opts, false, opts.tunMode)
 			return nil
 		}
 		lastErr = serr
@@ -821,10 +795,7 @@ func runConnectOpenVPN(ctx context.Context, opts options) error {
 	// every later connect with "port 7890 still in use" — on all six relay
 	// combinations alike, which is how this used to burn half a minute and
 	// then fail anyway.
-	if n := core.KillStaleCores(bin); n > 0 {
-		stageMsg(fmt.Sprintf("[%s] 清理了 %d 个残留内核进程", label, n))
-	}
-	releaseSessionPorts(label, opts.mixedPort, opts.apiPort)
+	sweepStaleProcesses(bin, label, opts.mixedPort, opts.apiPort)
 	if st, lerr := loadState(); lerr == nil {
 		if st.Connected && !st.TUN && len(st.ProxySnap) > 0 {
 			var snap core.ProxySnapshot
@@ -912,9 +883,7 @@ func runConnectOpenVPN(ctx context.Context, opts options) error {
 			if serr == nil {
 				clearVPNGateFailure(node.id())
 				rememberLastGoodVPNGate(node)
-				if err := saveState(state); err != nil {
-					fmt.Fprintln(os.Stderr, errPal.warn("state not persisted: "+err.Error()))
-				}
+				persistStateChecked(state)
 				stageMsg(fmt.Sprintf("[%s] 连接成功（出口 = VPN Gate %s）", label, node.CountryShort))
 				// Say it out loud when the session landed somewhere else: the
 				// region is a preference, so a fallback is legitimate — but a
@@ -923,13 +892,7 @@ func runConnectOpenVPN(ctx context.Context, opts options) error {
 					stageMsg(fmt.Sprintf("[%s] 注意：所选地区 %s 的节点都没连上，本次已改用 %s",
 						label, opts.openvpnRegion, node.CountryShort))
 				}
-				fmt.Fprintln(os.Stderr, errPal.ok(state.statusLine()))
-				if opts.tunMode {
-					fmt.Fprintln(os.Stderr, errPal.warn("TUN mode requires running with administrator rights"))
-				}
-				if !opts.noGuard {
-					ensureSessionGuard(state)
-				}
+				emitStatusAndGuard(state, opts, false, opts.tunMode)
 				return nil
 			}
 			lastErr = serr

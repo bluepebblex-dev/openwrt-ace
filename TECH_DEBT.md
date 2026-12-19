@@ -14,11 +14,12 @@
 - [ ] **D1 · connect.go 三套连接路径重复**（P1）— **部分推进，未销账**
   - 证据：`runConnectInner` / `runConnectPsiphon` / `runConnectOpenVPN` 三套（TunNet 已移除）。阶段文案、端点重试、内核清理、验证逻辑各写各的。
   - 后果：改一处要同步三处，漏一处就是「某个出口模式特有的 bug」。
-  - 方向：抽出「探测 → 起核 → 验数据面 → 接管」的公共骨架，出口差异用策略对象注入。
+  - 方向（2026-12-19 骨架归一专轮修正）：**探测 → 起核 → 验数据面 → 接管已在 `startAndVerify`（301 行）归一，三套共用**；attempt 编排层（重试循环 + 失败分类）是语义差异，不是重复代码，不用策略对象注入硬合——Inner 单层 + 标 dead + 预算 + PortInUse 短路，Psiphon/OpenVPN 故意不标 dead，OpenVPN 还是双层（端点×中继）+ slowRelay 速度门 + 中继失败记忆。硬合只会把事故防御藏进回调里。继续归「逐字相同的骨架块」，差异显式留在调用方。
   - **已完成（第一批安全抽取）**：新增 `connect_common.go`，抽出 `applyDefaultPorts()`（端口默认值填充，6 行 ×3）和 `selectCandidateEndpoints()`（pick/Working/截断筛选，逐字重复 ×3）；重扫分支因各套入口不同留在调用方。配 9 项纯函数测试，全量回归通过。
   - **已完成（D2 测试网铺底）**：新增 `defense.go`，把防御判定抽成纯函数并逐字等价替换三套路径——`shouldRescanAllFailed()`（重扫判定 ×3）、`connectBudgetError()`（预算看门狗）；`lanplane.go` 的 `routerDeployedAt()` / `stopRouterServiceAt()` 可注入 seam。配 12 项测试钉死「固定端点不重扫 / 防递归 / 预算边界 / 失败即自我下线 / 端点标 dead 的链式 key」。
-  - **剩余（未动，属 D5 领地）**：重试循环本体、清理残留 core/系统代理、看门狗的自愈调度——事故防御逻辑，测试网已铺但骨架归一仍须单独排期逐条抽。`startAndVerify` / `adoptTun` / `probeUnderlaySocks` 已是公共层，不动。
-  - 判定：骨架归一仍需单独排期，本轮不算销账。
+  - **已完成（骨架归一专轮）**：新增 `connect_skeleton.go`，抽出三套逐字相同的骨架块——`sweepStaleProcesses()`（清理残留内核 + 释放本会话端口，×3）、`persistStateChecked()`（状态落盘 + 告警，×3）、`emitStatusAndGuard()`（状态行 + 代理拦截提示 + TUN 提示 + 会话守护，×3）。差异（Inner 的 ProxyWarn/GOOS 判断，Psiphon/OpenVPN 不提示）由 `proxyWarn` / `tunWarn` 参数显式留在调用方。新增 2 项输出契约测试 + 突变验证（去掉 proxyWarn 闸门，测试立刻红）。`connect.go` 净减 37 行。
+  - **剩余（不合并，有理由）**：重试循环本体与失败分类——语义差异（见上「方向」），属事故防御核心，保持三套各自实现。`startAndVerify` / `adoptTun` / `probeUnderlaySocks` 已是公共层，不动。
+  - 判定：骨架层已归一到安全边界，本条**仍未完全销账**（编排层刻意保留三套），除非将来有实测证明三套行为完全一致，否则不再尝试合并循环。
 
 - [x] **D2 · 事故驱动开发，教训靠注释传**（P1）— 已销账并扩网，见下「已销账」
 
@@ -48,6 +49,7 @@
 
 ## 已销账
 
+- `7b2b73f` — **D1 骨架归一专轮**（P1 部分推进）：新增 `engine/connect_skeleton.go`，抽出三套 connect 路径里逐字相同的骨架块——`sweepStaleProcesses()`（清理残留内核 + 释放会话端口，×3）、`persistStateChecked()`（状态落盘 + 告警，×3）、`emitStatusAndGuard()`（状态行 + 代理拦截提示 + TUN 提示 + 会话守护，×3）。Inner 的 ProxyWarn/GOOS 差异由 `proxyWarn` / `tunWarn` 参数显式留在调用方，Psiphon/OpenVPN 传 false，行为逐字不变。`connect.go` 净减 37 行。新增 2 项输出契约测试；突变测试去掉 proxyWarn 闸门测试立刻红、恢复全绿，网有效。**重试循环与失败分类刻意不合并**（语义差异，见 D1「方向」），编排层仍三套。
 - `44a6bd7` — **D2 网第二批：事故相关纯函数补网**（P1，零生产代码改动）：新增 `engine/defense_pure_test.go`，给事故复盘里写了却零覆盖的纯判定补测试——`domesticDNS`/`foreignDNS`/`isDomesticResolver`（DNS 不抢53 事故的分流核心）、`parseEchoSeq`/`parseEchoSeqFor`（ICMP 数据面回包解析，含 v4/v6 族匹配）、`isV6Addr`、`pingSummary`/`lossFraction`。8 个测试函数含 20+ 子测试。做突变测试验证网有效：把 `domesticDNS` 判定注入一个字符的 bug，5 个用例立刻红，恢复后全绿。骨架归一仍未开始。
 - `8410b29` — **D2 集成测试网铺底**（P1，为 D1 骨架归一准备安全网）：新增 `engine/defense.go`（`shouldRescanAllFailed()` / `connectBudgetError()` 纯函数）与 `defense_test.go`（12 项）；`lanplane.go` 加 `routerDeployedAt()` / `stopRouterServiceAt()` 可注入 seam。三套 connect 路径的重扫判定 ×3、预算判定 ×1 逐字等价替换为函数调用，行为不变。覆盖：固定端点不重扫 / 重扫防递归 / 预算边界 / 托管会话失败即 init.d stop 自我下线 / markEndpointDead 端点标 dead 的链式 key。骨架归一仍未开始，本条只铺网。
 - `a542401` — **D1 第一批安全抽取**（P1 部分推进）：新增 `connect_common.go`，抽出 `applyDefaultPorts()` / `selectCandidateEndpoints()`，三套 connect 路径各替换两处；净减 53 行，9 项纯函数测试 + 全量回归通过。骨架归一未完成，台账待办里如实标注。
