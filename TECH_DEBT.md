@@ -48,6 +48,7 @@
 
 ## 已销账
 
+- `44a6bd7` — **D2 网第二批：事故相关纯函数补网**（P1，零生产代码改动）：新增 `engine/defense_pure_test.go`，给事故复盘里写了却零覆盖的纯判定补测试——`domesticDNS`/`foreignDNS`/`isDomesticResolver`（DNS 不抢53 事故的分流核心）、`parseEchoSeq`/`parseEchoSeqFor`（ICMP 数据面回包解析，含 v4/v6 族匹配）、`isV6Addr`、`pingSummary`/`lossFraction`。8 个测试函数含 20+ 子测试。做突变测试验证网有效：把 `domesticDNS` 判定注入一个字符的 bug，5 个用例立刻红，恢复后全绿。骨架归一仍未开始。
 - `8410b29` — **D2 集成测试网铺底**（P1，为 D1 骨架归一准备安全网）：新增 `engine/defense.go`（`shouldRescanAllFailed()` / `connectBudgetError()` 纯函数）与 `defense_test.go`（12 项）；`lanplane.go` 加 `routerDeployedAt()` / `stopRouterServiceAt()` 可注入 seam。三套 connect 路径的重扫判定 ×3、预算判定 ×1 逐字等价替换为函数调用，行为不变。覆盖：固定端点不重扫 / 重扫防递归 / 预算边界 / 托管会话失败即 init.d stop 自我下线 / markEndpointDead 端点标 dead 的链式 key。骨架归一仍未开始，本条只铺网。
 - `a542401` — **D1 第一批安全抽取**（P1 部分推进）：新增 `connect_common.go`，抽出 `applyDefaultPorts()` / `selectCandidateEndpoints()`，三套 connect 路径各替换两处；净减 53 行，9 项纯函数测试 + 全量回归通过。骨架归一未完成，台账待办里如实标注。
 - `40bbae8` — **D7 探活基准依赖外部**（P3）：新增 `engine/probe.go` 统一基准 URL，支持 `ACE_PROBE_URLS`（逗号分隔，空白修剪，非法项丢弃，全非法/未设置回退历史默认值）。`lanPlaneProbe` 遍历多个基准，任一通即通过、全失败返回最后一个错误；明文基准 `probePlainURL()` 供 warmup / mihomo url-test / underlay 手写 SOCKS5 / Windows GUI 使用，默认行为与改造前完全一致。`TestProbe*` 6 项覆盖。
