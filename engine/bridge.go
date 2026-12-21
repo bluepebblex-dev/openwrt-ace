@@ -32,6 +32,7 @@ import (
 	"os/exec"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -677,6 +678,45 @@ func scanLines(r io.Reader, fn func(bridgeMsg) bool) {
 // runBridge is the bridge command entry point. With --socket PATH it serves a
 // Unix domain socket (used for the elevated TUN session); otherwise it uses
 // stdin/stdout.
+// openBridgeListener builds the listener for the bridge control channel.
+// Two modes:
+//   - launchdFD >= 0: adopt the fd launchd already bound/listening on. Do NOT
+//     re-bind or chmod — launchd owns the socket and SockPathMode controls
+//     permissions (0600), closing the old 0666 local-privilege hole.
+//   - otherwise: create `sock` ourselves (legacy osascript path). Under umask
+//     022 the node is 0755 and the desktop user cannot connect to a Unix
+//     socket without write permission, so 0666 is retained ONLY for this
+//     legacy path. Prefer the launchd path on macOS.
+// Returns the listener and a cleanup func (idempotent, safe to defer).
+func openBridgeListener(sock string, launchdFD int) (net.Listener, func(), error) {
+	if launchdFD >= 0 {
+		f := os.NewFile(uintptr(launchdFD), "launchd-bridge-fd")
+		if f == nil {
+			return nil, func() {}, fmt.Errorf("launchd fd %d is invalid", launchdFD)
+		}
+		ln, err := net.FileListener(f)
+		if err != nil {
+			f.Close()
+			return nil, func() {}, fmt.Errorf("adopt launchd fd %d: %w", launchdFD, err)
+		}
+		// The fd is duplicated into the listener; the original *os.File is no
+		// longer needed but must stay alive as long as ln does on some platforms.
+		// Keep it via a finalizer-safe reference in cleanup (don't close early).
+		return ln, func() { ln.Close(); _ = f }, nil
+	}
+	if sock == "" {
+		return nil, func() {}, fmt.Errorf("bridge: neither --socket nor --launchd-fd given")
+	}
+	_ = os.Remove(sock)
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		return nil, func() {}, err
+	}
+	// legacy path only — see comment above.
+	_ = os.Chmod(sock, 0o666)
+	return ln, func() { ln.Close(); _ = os.Remove(sock) }, nil
+}
+
 func runBridge() int {
 	ensurePortableHome()
 	adoptDataFiles()
@@ -693,20 +733,25 @@ func runBridge() int {
 	sess := newBridgeSession()
 	defer func() { connectStage = nil }()
 
-	if sock != "" {
-		_ = os.Remove(sock)
-		ln, err := net.Listen("unix", sock)
+	// launchd socket activation: the daemon inherits an already-bound,
+	// already-listening fd from launchd (created with SockPathMode 0600).
+	// In this mode we must NOT re-bind or chmod — the socket is owned by
+	// launchd andPermission is controlled by the plist.
+	launchdFD := -1
+	for i, a := range os.Args {
+		if a == "--launchd-fd" && i+1 < len(os.Args) {
+			if n, err := strconv.Atoi(os.Args[i+1]); err == nil {
+				launchdFD = n
+			}
+		}
+	}
+
+	if sock != "" || launchdFD >= 0 {
+		ln, cleanup, err := openBridgeListener(sock, launchdFD)
 		if err != nil {
 			return 1
 		}
-		// This listener is created by the elevated (root) process under umask
-		// 022, which leaves the node 0755: the desktop user can see it but not
-		// write to it, and connecting to a Unix socket requires write permission.
-		// The GUI runs as that user, so nc failed instantly and every command was
-		// silently dropped (connect spun forever with no stage output). 0666 keeps
-		// the node usable by the desktop session without widening anything else.
-		_ = os.Chmod(sock, 0o666)
-		defer os.Remove(sock)
+		defer cleanup()
 		conn, err := ln.Accept()
 		if err != nil {
 			return 1
