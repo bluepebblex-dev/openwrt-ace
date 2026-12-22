@@ -160,7 +160,7 @@
 	/* 双列图区：实时流量 + 内存并排（窄屏回落单列） */
 	.ace-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; align-items: start; }
 	.ace-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-	.ace-charts .ace-mem, .ace-charts .ace-flow, .ace-charts .ace-probe, .ace-charts .ace-quality, .ace-charts .ace-link { margin-top: 0; }
+	.ace-charts .ace-mem, .ace-charts .ace-flow, .ace-charts .ace-probe, .ace-charts .ace-link { margin-top: 0; }
 	@media (max-width: 680px) { .ace-charts { grid-template-columns: 1fr; } }
 	.ace-mem, .ace-flow, .ace-probe, .ace-quality {
 		margin-top: 12px; background: var(--ace-card);
@@ -174,7 +174,7 @@
 	.ace-mem-parts { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 6px; font-size: 11.5px; opacity: .55; }
 
 	/* 流量面板 */
-	.ace-flow { padding: 14px 18px 10px; }
+	.ace-flow { padding: 14px 18px 10px; display: flex; flex-direction: column; height: 520px; box-sizing: border-box; }
 	.ace-flow-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 	.ace-flow-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
 	.ace-flow-title svg { display: block; }
@@ -205,7 +205,7 @@
 	@media (prefers-color-scheme: dark) { .ace-fv .v.up { color: #f2687e; } }
 	.ace-fv .sub { font-size: 10px; color: var(--ace-dim, #8a8d93); margin-top: 3px; }
 	.ace-fv .v.dim { opacity: .4 !important; font-weight: 500; }
-	.ace-flow-chart { position: relative; width: 100%; height: 150px; margin-top: 8px; }
+	.ace-flow-chart { position: relative; width: 100%; height: auto; flex: 1 1 auto; min-height: 120px; margin-top: 8px; }
 	.ace-flow-chart .grid { position: absolute; inset: 0; pointer-events: none; }
 	.ace-flow-chart .grid i { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--ace-hairline); }
 	.ace-flow-chart .empty { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; opacity: .5; letter-spacing: .3px; }
@@ -213,23 +213,24 @@
 	.ace-flow-tot { display: flex; justify-content: space-between; font-size: 10.5px; opacity: .5; margin-top: 2px; }
 
 	/* 格子热力图（日/周/月/年） */
-	.ace-flow-grid { margin-top: 8px; border-top: 1px dashed var(--ace-hairline); padding-top: 8px; }
+	.ace-flow-grid { margin-top: 8px; border-top: 1px dashed var(--ace-hairline); padding-top: 8px; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 	.ace-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 	.ace-cal-title { font-size: 12px; font-weight: 600; }
 	.ace-cal-nav { display: flex; align-items: center; gap: 8px; font-size: 11px; opacity: .62; }
-	.ace-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+	.ace-cal { display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: 1fr; gap: 4px; flex: 1 1 auto; min-height: 0; }
+	.ace-cal:not(.wide):not(.years) { grid-template-rows: auto; }
 	.ace-cal.wide { grid-template-columns: repeat(4, 1fr); }
 	.ace-cal.years { grid-template-columns: repeat(3, 1fr); }
+	.ace-cal.years .ace-cell:last-child { grid-column: span 2; }
 	.ace-cal .dow { text-align: center; font-size: 10px; opacity: .5; padding-bottom: 2px; }
-	.ace-cell { position: relative; aspect-ratio: 1/1.04; border-radius: 7px; padding: 5px 6px 4px;
+	.ace-cell { position: relative; border-radius: 7px; padding: 3px 4px 2px;
 		display: flex; flex-direction: column; justify-content: space-between; cursor: pointer;
-		border: 1px solid transparent; transition: transform .12s, box-shadow .12s; min-height: 44px; overflow: hidden; }
-	.ace-cal.wide .ace-cell, .ace-cal.years .ace-cell { aspect-ratio: 1/1; }
+		border: 1px solid transparent; transition: transform .12s, box-shadow .12s; min-height: 0; height: 100%; box-sizing: border-box; overflow: hidden; }
 	.ace-cell:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(40,45,60,.16); }
-	.ace-cell .lbl { font-size: 11px; font-weight: 650; line-height: 1.15; }
-	.ace-cell .v { font-size: 9.5px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2; }
-	.ace-cell .u { font-size: 8.5px; opacity: .62; margin-top: 1px; }
-	.ace-cell.blank { background: transparent; cursor: default; border: 0; aspect-ratio: 1/1; }
+	.ace-cell .lbl { font-size: 10.5px; font-weight: 650; line-height: 1.12; white-space: nowrap; }
+	.ace-cell .v { font-size: 9px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.18; white-space: nowrap; }
+	.ace-cell .u { font-size: 8px; opacity: .62; margin-top: 0; line-height: 1.15; white-space: nowrap; }
+	.ace-cell.blank { background: transparent; cursor: default; border: 0; }
 	.ace-cell.blank:hover { transform: none; box-shadow: none; }
 	.ace-cell.sel { border-color: var(--ace-accent, #e07d1c); box-shadow: 0 0 0 2px rgba(224,125,28,.20); }
 	.ace-cell.sel .lbl, .ace-cell.sel .v { color: #fff; }
@@ -317,10 +318,11 @@
 	.ace-probe-foot .verdict.warn { color: var(--ace-warn); }
 
 	/* 24h 网络质量曲线 */
+	.ace-quality { margin-top: 14px; }
 	.ace-quality-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 	.ace-quality-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
 	.ace-quality-title .sub { font-size: 11px; font-weight: 400; opacity: .55; }
-	.ace-quality-legend { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 4px 10px; width: 100%; }
+	.ace-quality-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 	.ace-quality-legend span { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; opacity: .62; }
 	.ace-quality-legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
 	.ace-quality-legend i.swatch { width: 12px; height: 10px; border-radius: 2px; opacity: .9; }
@@ -513,6 +515,8 @@
 			<div class="hintline" id="linkHint">连接后显示承载端点与出口节点</div>
 		</div>
 	</div>
+	</div>
+	</div>
 
 	<div class="ace-quality" id="qualityCard" style="display:none">
 		<div class="ace-quality-head">
@@ -521,7 +525,6 @@
 		</div>
 		<svg id="qualitySvg" viewBox="0 0 600 180" preserveAspectRatio="none" aria-label="24 小时网络质量曲线"></svg>
 		<div class="ace-quality-foot" id="qualityFoot"></div>
-	</div>
 	</div>
 
 	<div class="ace-hint" id="bottleneck" style="display:none"></div>
