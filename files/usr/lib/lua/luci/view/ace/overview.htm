@@ -158,9 +158,10 @@
 
 	/* 数据面板统一卡面：内存 / 流量 / 探测 / 质量四块共用，不再铺深色渐变 */
 	/* 双列图区：实时流量 + 内存并排（窄屏回落单列） */
-	.ace-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; align-items: stretch; }
-	.ace-charts .ace-mem, .ace-charts .ace-flow { margin-top: 0; }
-	@media (max-width: 680px) { .ace-charts { grid-template-columns: 1fr; } .ace-charts .ace-mem, .ace-charts .ace-flow { margin-top: 0; } }
+	.ace-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; align-items: start; }
+	.ace-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+	.ace-charts .ace-mem, .ace-charts .ace-flow, .ace-charts .ace-probe, .ace-charts .ace-quality, .ace-charts .ace-link { margin-top: 0; }
+	@media (max-width: 680px) { .ace-charts { grid-template-columns: 1fr; } }
 	.ace-mem, .ace-flow, .ace-probe, .ace-quality {
 		margin-top: 12px; background: var(--ace-card);
 		border: 1px solid var(--ace-line); border-radius: var(--ace-r);
@@ -169,11 +170,11 @@
 	.ace-mem-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 	.ace-mem-title { font-size: 14px; font-weight: 600; }
 	.ace-mem-cur { font-size: 12px; opacity: .55; white-space: nowrap; }
-	.ace-mem svg { width: 100%; height: 96px; display: block; }
-	.ace-mem-parts { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 8px; font-size: 11.5px; opacity: .55; }
+	.ace-mem svg { width: 100%; height: 78px; display: block; }
+	.ace-mem-parts { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 6px; font-size: 11.5px; opacity: .55; }
 
 	/* 流量面板 */
-	.ace-flow { padding: 16px 20px 12px; }
+	.ace-flow { padding: 14px 18px 10px; }
 	.ace-flow-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 	.ace-flow-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
 	.ace-flow-title svg { display: block; }
@@ -187,13 +188,13 @@
 		font-size: 10.5px; line-height: 1; padding: 5px 7px; border-radius: 5px; opacity: .62; }
 	.ace-flow-tabs button:hover { opacity: .9; }
 	.ace-flow-tabs button.on { background: var(--ace-accent, #e07d1c); color: #fff; opacity: 1; }
-	.ace-flow-legend { display: flex; gap: 14px; justify-content: flex-end; font-size: 10.5px; opacity: .55; margin-top: 8px; }
+	.ace-flow-legend { display: flex; gap: 14px; justify-content: flex-end; font-size: 10.5px; opacity: .55; margin-top: 4px; }
 	.ace-flow-legend span { display: flex; align-items: center; gap: 5px; }
 	.ace-flow-legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-	.ace-flow-scope { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: 11px; color: var(--ace-dim, #8a8d93); }
+	.ace-flow-scope { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-size: 11px; color: var(--ace-dim, #8a8d93); }
 	.ace-flow-scope .pill { background: var(--ace-accent-soft, #fff2e2); color: var(--ace-accent, #a35c10); border-radius: 5px; padding: 3px 8px; font-weight: 600; }
 	.ace-flow-scope .hint { margin-left: auto; font-size: 10px; opacity: .7; }
-	.ace-flow-vals { display: flex; margin-top: 12px; }
+	.ace-flow-vals { display: flex; margin-top: 8px; }
 	.ace-fv { flex: 1 1 50%; }
 	.ace-fv .k { font-size: 11px; opacity: .55; display: flex; align-items: center; gap: 6px; }
 	.ace-fv .k em { font-style: normal; font-size: 10px; background: rgba(128,128,128,.10); color: var(--ace-dim, #8a8d93); border-radius: 4px; padding: 1px 5px; opacity: .9; }
@@ -212,17 +213,17 @@
 	.ace-flow-tot { display: flex; justify-content: space-between; font-size: 10.5px; opacity: .5; margin-top: 2px; }
 
 	/* 格子热力图（日/周/月/年） */
-	.ace-flow-grid { margin-top: 10px; border-top: 1px dashed var(--ace-hairline); padding-top: 10px; }
-	.ace-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; }
+	.ace-flow-grid { margin-top: 8px; border-top: 1px dashed var(--ace-hairline); padding-top: 8px; }
+	.ace-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 	.ace-cal-title { font-size: 12px; font-weight: 600; }
 	.ace-cal-nav { display: flex; align-items: center; gap: 8px; font-size: 11px; opacity: .62; }
-	.ace-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+	.ace-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 	.ace-cal.wide { grid-template-columns: repeat(4, 1fr); }
 	.ace-cal.years { grid-template-columns: repeat(3, 1fr); }
 	.ace-cal .dow { text-align: center; font-size: 10px; opacity: .5; padding-bottom: 2px; }
-	.ace-cell { position: relative; aspect-ratio: 1/1.2; border-radius: 7px; padding: 6px 6px 5px;
+	.ace-cell { position: relative; aspect-ratio: 1/1.04; border-radius: 7px; padding: 5px 6px 4px;
 		display: flex; flex-direction: column; justify-content: space-between; cursor: pointer;
-		border: 1px solid transparent; transition: transform .12s, box-shadow .12s; min-height: 48px; overflow: hidden; }
+		border: 1px solid transparent; transition: transform .12s, box-shadow .12s; min-height: 44px; overflow: hidden; }
 	.ace-cal.wide .ace-cell, .ace-cal.years .ace-cell { aspect-ratio: 1/1; }
 	.ace-cell:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(40,45,60,.16); }
 	.ace-cell .lbl { font-size: 11px; font-weight: 650; line-height: 1.15; }
@@ -248,9 +249,9 @@
 		.ace-cell.lv4 { background: #965c1c; color: #fff; }
 		.ace-cell.lv5 { background: #b3681a; color: #fff; }
 	}
-	.ace-scale { display: flex; align-items: center; gap: 5px; justify-content: flex-end; margin-top: 8px; font-size: 9px; opacity: .55; }
+	.ace-scale { display: flex; align-items: center; gap: 5px; justify-content: flex-end; margin-top: 6px; font-size: 9px; opacity: .55; }
 	.ace-scale i { width: 14px; height: 9px; border-radius: 2px; display: inline-block; }
-	.ace-daydetail { margin-top: 9px; padding: 9px 11px; background: rgba(128,128,128,.06); border-radius: 8px;
+	.ace-daydetail { margin-top: 7px; padding: 7px 10px; background: rgba(128,128,128,.06); border-radius: 8px;
 		font-size: 10.5px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 	.ace-daydetail b { font-weight: 650; }
 	.ace-daydetail .sep { opacity: .4; }
@@ -476,6 +477,7 @@
 		<div class="ace-flow-tot"><span id="tDownTot"></span><span id="tUpTot"></span></div>
 	</div>
 
+	<div class="ace-side">
 	<div class="ace-mem">
 		<div class="ace-mem-head">
 			<span class="ace-mem-title">ACE 内存 · 24 小时</span>
@@ -488,7 +490,6 @@
 			<path id="memLine" d="" fill="none" stroke="#E8791E" stroke-width="2" stroke-linejoin="round"/>
 		</svg>
 		<div class="ace-mem-parts" id="memParts">核心 — · guard — · connect —</div>
-	</div>
 	</div>
 
 	<div class="ace-probe">
@@ -520,6 +521,7 @@
 			<div class="v" id="linkChain">—</div>
 			<div class="hintline" id="linkHint">连接后显示承载端点与出口节点</div>
 		</div>
+	</div>
 	</div>
 
 	<div class="ace-hint" id="bottleneck" style="display:none"></div>
