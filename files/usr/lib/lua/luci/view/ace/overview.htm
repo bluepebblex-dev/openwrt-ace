@@ -174,7 +174,7 @@
 
 	/* 流量面板 */
 	.ace-flow { padding: 16px 20px 12px; }
-	.ace-flow-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+	.ace-flow-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 	.ace-flow-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
 	.ace-flow-title svg { display: block; }
 	.ace-legend { display: flex; align-items: center; gap: 16px; font-size: 11.5px; opacity: .62; }
@@ -182,34 +182,100 @@
 	.ace-legend i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 	.ace-legend i.down { background: #ff9838; }
 	.ace-legend i.up { background: #f2687e; }
-	.ace-flow-vals { display: flex; margin-top: 14px; }
-	.ace-fv { flex: 1 1 50%; }
-	.ace-fv .k { font-size: 11px; opacity: .55; }
-	.ace-fv .v { font-size: 20px; font-weight: 700; margin-top: 3px; letter-spacing: .2px; font-variant-numeric: tabular-nums; }
-	.ace-fv .v.down { color: var(--ace-warn); }
-	.ace-fv .v.up { color: #d4506a; }
-	@media (prefers-color-scheme: dark) { .ace-fv .v.up { color: #f2687e; } }
-	.ace-flow-chart { position: relative; width: 100%; height: 150px; margin-top: 8px; }
-	.ace-flow-chart .grid { position: absolute; inset: 0; pointer-events: none; }
-	.ace-flow-chart .grid i { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--ace-hairline); }
-	.ace-flow-chart .empty {
-		position: absolute; inset: 0; display: grid; place-items: center;
-		font-size: 12px; opacity: .5; letter-spacing: .3px;
-	}
-	.ace-fv .v.dim { opacity: .4 !important; font-weight: 500; }
-	.ace-flow-chart canvas { display: block; width: 100%; height: 100%; }
-	.ace-flow-tot { display: flex; justify-content: space-between; font-size: 10.5px; opacity: .5; margin-top: 2px; }
-	/* 时间范围切换：实时 / 日 / 周 / 月 / 年。窄屏时 tab 缩小但仍可点。 */
 	.ace-flow-tabs { display: flex; gap: 2px; padding: 2px; border-radius: 7px; background: rgba(128,128,128,.10); }
-	.ace-flow-tabs button {
-		border: 0; background: transparent; color: inherit; cursor: pointer;
-		font-size: 10.5px; line-height: 1; padding: 5px 7px; border-radius: 5px; opacity: .62;
-	}
+	.ace-flow-tabs button { border: 0; background: transparent; color: inherit; cursor: pointer;
+		font-size: 10.5px; line-height: 1; padding: 5px 7px; border-radius: 5px; opacity: .62; }
 	.ace-flow-tabs button:hover { opacity: .9; }
 	.ace-flow-tabs button.on { background: var(--ace-accent, #e07d1c); color: #fff; opacity: 1; }
 	.ace-flow-legend { display: flex; gap: 14px; justify-content: flex-end; font-size: 10.5px; opacity: .55; margin-top: 8px; }
 	.ace-flow-legend span { display: flex; align-items: center; gap: 5px; }
 	.ace-flow-legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+	.ace-flow-scope { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: 11px; color: var(--ace-dim, #8a8d93); }
+	.ace-flow-scope .pill { background: var(--ace-accent-soft, #fff2e2); color: var(--ace-accent, #a35c10); border-radius: 5px; padding: 3px 8px; font-weight: 600; }
+	.ace-flow-scope .hint { margin-left: auto; font-size: 10px; opacity: .7; }
+	.ace-flow-vals { display: flex; margin-top: 12px; }
+	.ace-fv { flex: 1 1 50%; }
+	.ace-fv .k { font-size: 11px; opacity: .55; display: flex; align-items: center; gap: 6px; }
+	.ace-fv .k em { font-style: normal; font-size: 10px; background: rgba(128,128,128,.10); color: var(--ace-dim, #8a8d93); border-radius: 4px; padding: 1px 5px; opacity: .9; }
+	.ace-fv .v { font-size: 22px; font-weight: 700; margin-top: 4px; letter-spacing: .2px; font-variant-numeric: tabular-nums; }
+	.ace-fv .v small { font-size: 12px; font-weight: 600; opacity: .7; margin-left: 2px; }
+	.ace-fv .v.down { color: var(--ace-warn); }
+	.ace-fv .v.up { color: #d4506a; }
+	@media (prefers-color-scheme: dark) { .ace-fv .v.up { color: #f2687e; } }
+	.ace-fv .sub { font-size: 10px; color: var(--ace-dim, #8a8d93); margin-top: 3px; }
+	.ace-fv .v.dim { opacity: .4 !important; font-weight: 500; }
+	.ace-flow-chart { position: relative; width: 100%; height: 150px; margin-top: 8px; }
+	.ace-flow-chart .grid { position: absolute; inset: 0; pointer-events: none; }
+	.ace-flow-chart .grid i { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--ace-hairline); }
+	.ace-flow-chart .empty { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; opacity: .5; letter-spacing: .3px; }
+	.ace-flow-chart canvas { display: block; width: 100%; height: 100%; }
+	.ace-flow-tot { display: flex; justify-content: space-between; font-size: 10.5px; opacity: .5; margin-top: 2px; }
+
+	/* 格子热力图（日/周/月/年） */
+	.ace-flow-grid { margin-top: 10px; border-top: 1px dashed var(--ace-hairline); padding-top: 10px; }
+	.ace-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; }
+	.ace-cal-title { font-size: 12px; font-weight: 600; }
+	.ace-cal-nav { display: flex; align-items: center; gap: 8px; font-size: 11px; opacity: .62; }
+	.ace-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+	.ace-cal.wide { grid-template-columns: repeat(4, 1fr); }
+	.ace-cal.years { grid-template-columns: repeat(3, 1fr); }
+	.ace-cal .dow { text-align: center; font-size: 10px; opacity: .5; padding-bottom: 2px; }
+	.ace-cell { position: relative; aspect-ratio: 1/1.2; border-radius: 7px; padding: 6px 6px 5px;
+		display: flex; flex-direction: column; justify-content: space-between; cursor: pointer;
+		border: 1px solid transparent; transition: transform .12s, box-shadow .12s; min-height: 48px; overflow: hidden; }
+	.ace-cal.wide .ace-cell, .ace-cal.years .ace-cell { aspect-ratio: 1/1; }
+	.ace-cell:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(40,45,60,.16); }
+	.ace-cell .lbl { font-size: 11px; font-weight: 650; line-height: 1.15; }
+	.ace-cell .v { font-size: 9.5px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2; }
+	.ace-cell .u { font-size: 8.5px; opacity: .62; margin-top: 1px; }
+	.ace-cell.blank { background: transparent; cursor: default; border: 0; aspect-ratio: 1/1; }
+	.ace-cell.blank:hover { transform: none; box-shadow: none; }
+	.ace-cell.sel { border-color: var(--ace-accent, #e07d1c); box-shadow: 0 0 0 2px rgba(224,125,28,.20); }
+	.ace-cell.sel .lbl, .ace-cell.sel .v { color: #fff; }
+	.ace-cell.sel .u { color: rgba(255,255,255,.85); }
+	.ace-cell.lv0 { background: rgba(128,128,128,.08); color: var(--ace-dim, #9a9da3); }
+	.ace-cell.lv1 { background: #fff4e8; color: #b06a1e; }
+	.ace-cell.lv2 { background: #ffe6cc; color: #a35c10; }
+	.ace-cell.lv3 { background: #ffd0a8; color: #8f4b08; }
+	.ace-cell.lv4 { background: #ffb27a; color: #7a3a05; }
+	.ace-cell.lv5 { background: #ff8f66; color: #fff; }
+	.ace-cell.sel { background: var(--ace-accent, #e07d1c) !important; }
+	.ace-cell.nodata .v { opacity: .45; }
+	@media (prefers-color-scheme: dark) {
+		.ace-cell.lv1 { background: #4a3520; color: #ffc48c; }
+		.ace-cell.lv2 { background: #63431f; color: #ffc48c; }
+		.ace-cell.lv3 { background: #7d5220; color: #ffd0a8; }
+		.ace-cell.lv4 { background: #965c1c; color: #fff; }
+		.ace-cell.lv5 { background: #b3681a; color: #fff; }
+	}
+	.ace-scale { display: flex; align-items: center; gap: 5px; justify-content: flex-end; margin-top: 8px; font-size: 9px; opacity: .55; }
+	.ace-scale i { width: 14px; height: 9px; border-radius: 2px; display: inline-block; }
+	.ace-daydetail { margin-top: 9px; padding: 9px 11px; background: rgba(128,128,128,.06); border-radius: 8px;
+		font-size: 10.5px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+	.ace-daydetail b { font-weight: 650; }
+	.ace-daydetail .sep { opacity: .4; }
+	.ace-daydetail .bar { flex: 1; min-width: 80px; height: 5px; background: rgba(128,128,128,.14); border-radius: 3px; overflow: hidden; display: flex; }
+	.ace-daydetail .bar i { display: block; height: 100%; }
+	.ace-daydetail .spark { display: flex; gap: 2px; align-items: flex-end; height: 20px; flex: 1; min-width: 100px; }
+	.ace-daydetail .spark i { flex: 1; background: #ffc48c; border-radius: 2px 2px 0 0; min-height: 2px; }
+
+	/* 悬停浮层 */
+	.ace-tip { position: fixed; z-index: 9999; pointer-events: none; background: #2d2d30; color: #fff;
+		border-radius: 9px; padding: 9px 11px; font-size: 11px; line-height: 1.55;
+		box-shadow: 0 10px 30px rgba(0,0,0,.24); opacity: 0; transition: opacity .12s;
+		min-width: 160px; max-width: 230px; }
+	.ace-tip.on { opacity: 1; }
+	.ace-tip .t { font-weight: 650; font-size: 12px; margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,.16); }
+	.ace-tip .r { display: flex; justify-content: space-between; gap: 18px; }
+	.ace-tip .r span { opacity: .72; }
+	.ace-tip .r b { font-variant-numeric: tabular-nums; font-weight: 600; }
+	.ace-tip .r b.d { color: #ffb066; }
+	.ace-tip .r b.u { color: #ff93a4; }
+	.ace-tip .bar { height: 4px; background: rgba(255,255,255,.18); border-radius: 2px; margin-top: 6px; overflow: hidden; }
+	.ace-tip .bar i { display: block; height: 100%; background: #ff9838; border-radius: 2px; }
+	.ace-tip .spark { display: flex; gap: 2px; align-items: flex-end; height: 16px; margin-top: 6px; }
+	.ace-tip .spark i { flex: 1; background: rgba(255,176,102,.85); border-radius: 2px 2px 0 0; min-height: 2px; }
+	.ace-tip .hintline { font-size: 9.5px; opacity: .55; margin-top: 5px; }
 
 	/* 链路卡片 + 瓶颈提示：竖排 label/value（对照设计稿「当前链路」卡） */
 	.ace-link {
@@ -396,15 +462,17 @@
 			<span><i style="background:#ff9838"></i>下载</span>
 			<span><i style="background:#f2687e"></i>上传</span>
 		</div>
+		<div class="ace-flow-scope" id="flowScope"></div>
 		<div class="ace-flow-vals">
-			<div class="ace-fv"><div class="k" id="fDownLabel">下载速度</div><div class="v down" id="tDown">—</div></div>
-			<div class="ace-fv"><div class="k" id="fUpLabel">上传速度</div><div class="v up" id="tUp">—</div></div>
+			<div class="ace-fv"><div class="k" id="fDownLabel">下载速度</div><div class="v down" id="tDown">—</div><div class="sub" id="fDownSub"></div></div>
+			<div class="ace-fv"><div class="k" id="fUpLabel">上传速度</div><div class="v up" id="tUp">—</div><div class="sub" id="fUpSub"></div></div>
 		</div>
-		<div class="ace-flow-chart">
+		<div class="ace-flow-chart" id="flowLiveWrap">
 			<div class="grid"><i style="top:0"></i><i style="top:33%"></i><i style="top:66%"></i><i style="top:99%"></i></div>
 			<div class="empty" id="flowEmpty">连接后显示实时曲线</div>
 			<canvas id="flowChart"></canvas>
 		</div>
+		<div class="ace-flow-grid" id="flowGridWrap" style="display:none"></div>
 		<div class="ace-flow-tot"><span id="tDownTot"></span><span id="tUpTot"></span></div>
 	</div>
 
@@ -836,54 +904,56 @@ function aceFmtRate(b) {
 	return (b / 1048576).toFixed(1) + ' MB/s';
 }
 
-/* ---------- 历史流量（日/周/月/年，来自 SQLite 聚合） ---------- */
-var ACE_FLOW_LABELS = { live: '', day: '近24小时', week: '近7天', month: '近30天', year: '近12个月' };
-var ACE_FLOW_DAYS = { day: 1, week: 7, month: 30, year: 365 };
+/* ---------- 历史流量（日/周/月/年，来自 SQLite 聚合的格子热力图） ---------- */
+var ACE_FLOW_SCOPE = {
+	live: { pill: '此刻速度 · 每 2.5 秒采样', hint: '本次会话', kd: '下载速度', ku: '上传速度' },
+	day:  { pill: '本月 · 每日用量', hint: '点格子看当天', kd: '本月下载', ku: '本月上传' },
+	week: { pill: '近 12 周 · 每周用量', hint: '点格子看当周', kd: '近12周下载', ku: '近12周上传' },
+	month:{ pill: '本年 · 每月用量', hint: '点格子看当月', kd: '本年下载', ku: '本年上传' },
+	year: { pill: '近 5 年 · 每年用量', hint: '点格子看当年', kd: '近5年下载', ku: '近5年上传' }
+};
 
-/* 纯函数： buckets 的最大值/区间总量。绘制与文案共用，也便于从 htm 抠出单测。 */
-function aceBucketStats(buckets) {
-	var max = 1, up = 0, down = 0;
-	for (var i = 0; i < buckets.length; i++) {
-		var b = buckets[i];
-		if (b.up > max) max = b.up;
-		if (b.down > max) max = b.down;
-		up += b.up; down += b.down;
-	}
-	return { max: max, up: up, down: down };
+/* 纯函数：格式化与色阶。从 htm 抠出做 node 单测。 */
+function aceFmtSize(b) {
+	if (b >= 1073741824) return (b / 1073741824).toFixed(2) + ' GB';
+	if (b >= 1048576) return (b / 1048576).toFixed(1) + ' MB';
+	if (b >= 1024) return (b / 1024).toFixed(1) + ' KB';
+	return Math.round(b) + ' B';
+}
+function aceBucketFmt(b) {
+	if (b >= 1073741824) return (b / 1073741824).toFixed(2) + ' GB';
+	if (b >= 1048576) return (b / 1048576).toFixed(1) + ' MB';
+	return Math.round(b / 1024) + ' KB';
+}
+function aceLevel(v, max) {
+	var r = max > 0 ? v / max : 0;
+	if (r < 0.02) return 0;
+	if (r < 0.25) return 1;
+	if (r < 0.45) return 2;
+	if (r < 0.65) return 3;
+	if (r < 0.85) return 4;
+	return 5;
 }
 
-/* 当前档位要画的数组：实时档用内存 spark，历史档用 api/traffic 的桶。 */
-function aceFlowSeries() {
-	var hist = ACE_FLOW_RANGE !== 'live' && aceHist && aceHist.range === ACE_FLOW_RANGE;
-	if (!hist) return { down: aceSparkDown.slice(), up: aceSparkUp.slice(), hist: false };
-	var bs = aceHist.buckets || [], down = [], up = [];
-	for (var i = 0; i < bs.length; i++) { down.push(bs[i].down); up.push(bs[i].up); }
-	return { down: down, up: up, hist: true };
+/* 悬浮提示：整页共用一个，跟随鼠标。 */
+var aceTip = null;
+function aceTipEl() {
+	if (!aceTip) { aceTip = document.createElement('div'); aceTip.className = 'ace-tip'; document.body.appendChild(aceTip); }
+	return aceTip;
 }
-
-function aceUpdateFlowLabels() {
-	var live = ACE_FLOW_RANGE === 'live';
-	var label = ACE_FLOW_LABELS[ACE_FLOW_RANGE] || '';
-	document.getElementById('fDownLabel').textContent = live ? '下载速度' : (label + '下载');
-	document.getElementById('fUpLabel').textContent = live ? '上传速度' : (label + '上传');
-	var elD = document.getElementById('tDown'), elU = document.getElementById('tUp');
-	var elDD = document.getElementById('tDownTot'), elUU = document.getElementById('tUpTot');
-	if (live) {
-		/* 实时数值由 aceRender 每次轮询写入，这里只清掉历史档遗留的量。 */
-		if (aceHist === null) return;
-	}
-	if (!aceHist || aceHist.range !== ACE_FLOW_RANGE || !aceHist.buckets || !aceHist.buckets.length) {
-		elD.textContent = '—'; elU.textContent = '—';
-		elDD.textContent = ''; elUU.textContent = '';
-		return;
-	}
-	var st = aceBucketStats(aceHist.buckets);
-	elD.textContent = aceFmtSize(st.down);
-	elU.textContent = aceFmtSize(st.up);
-	var days = ACE_FLOW_DAYS[ACE_FLOW_RANGE] || 1;
-	elDD.textContent = label + '下载 ' + aceFmtSize(st.down) + ' · 日均 ' + aceFmtSize(Math.round(st.down / days));
-	elUU.textContent = label + '上传 ' + aceFmtSize(st.up) + ' · 日均 ' + aceFmtSize(Math.round(st.up / days));
+function aceTipShow(html, e) {
+	var t = aceTipEl(); t.innerHTML = html; t.className = 'ace-tip on'; aceTipMove(e, t);
 }
+function aceTipMove(e, t) {
+	t = t || aceTipEl();
+	var w = t.offsetWidth || 170, h = t.offsetHeight || 90;
+	var x = e.clientX + 14, y = e.clientY + 14;
+	if (x + w > window.innerWidth - 8) x = e.clientX - w - 14;
+	if (y + h > window.innerHeight - 8) y = e.clientY - h - 14;
+	t.style.left = Math.max(8, x) + 'px'; t.style.top = Math.max(8, y) + 'px';
+}
+function aceTipHide() { if (aceTip) aceTip.className = 'ace-tip'; }
+window.addEventListener('scroll', aceTipHide, true);
 
 function aceLoadFlowHistory(range, quiet) {
 	if (aceHistLoading) return;
@@ -891,24 +961,127 @@ function aceLoadFlowHistory(range, quiet) {
 	fetch(ACE_TRAFFIC + '?range=' + encodeURIComponent(range), { credentials: 'same-origin' })
 		.then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
 		.then(function (j) {
-			/* 用户已经切到别的档位，迟到的回包不能覆盖当前视图。 */
 			if (ACE_FLOW_RANGE !== range) return;
 			aceHist = j;
-			aceUpdateFlowLabels();
-			aceDrawFlow();
+			aceRenderFlowPanel();
 		})
 		.catch(function (e) {
-			if (!quiet && ACE_FLOW_RANGE === range) {
-				aceHist = null;
-				aceUpdateFlowLabels();
-				aceDrawFlow();
-			}
+			if (!quiet && ACE_FLOW_RANGE === range) { aceHist = null; aceRenderFlowPanel(); }
 		})
 		.then(function () { aceHistLoading = false; });
 }
 
-/* 流量走势：平滑曲线 + 垂直渐变填充，两条曲线叠在一张图上。
-   纵轴按两条曲线的共同最大值归一，断连时清空。曲线用 Catmull-Rom 转贝塞尔平滑。 */
+/* 历史档：顶部数字 + 格子 + 明细条 + 色阶。 */
+function aceRenderFlowPanel() {
+	var range = ACE_FLOW_RANGE;
+	var meta = ACE_FLOW_SCOPE[range] || ACE_FLOW_SCOPE.live;
+	document.getElementById('flowScope').innerHTML =
+		'<span class="pill">' + meta.pill + '</span><span class="hint">' + meta.hint + '</span>';
+	document.getElementById('fDownLabel').innerHTML = meta.kd + ' <em>区间总量</em>';
+	document.getElementById('fUpLabel').innerHTML = meta.ku + ' <em>区间总量</em>';
+
+	var live = range === 'live';
+	document.getElementById('flowLiveWrap').style.display = live ? '' : 'none';
+	document.getElementById('flowGridWrap').style.display = live ? 'none' : '';
+	if (live) return;
+
+	var h = aceHist && aceHist.range === range ? aceHist : null;
+	var buckets = h && h.buckets ? h.buckets : [];
+	var totalDown = h ? (h.total_down || 0) : 0;
+	var totalUp = h ? (h.total_up || 0) : 0;
+	document.getElementById('tDown').textContent = aceFmtSize(totalDown);
+	document.getElementById('tUp').textContent = aceFmtSize(totalUp);
+	document.getElementById('tDownTot').textContent = '';
+	document.getElementById('tUpTot').textContent = '';
+	var divisor = range === 'day' ? 30 : (range === 'week' ? 12 : (range === 'month' ? 12 : 5));
+	document.getElementById('fDownSub').textContent = '均值 ' + aceBucketFmt(totalDown / divisor);
+	document.getElementById('fUpSub').textContent = '均值 ' + aceBucketFmt(totalUp / divisor);
+
+	var wrap = document.getElementById('flowGridWrap');
+	wrap.innerHTML = '';
+	if (!buckets.length) {
+		wrap.innerHTML = '<div style="font-size:11px;opacity:.5;padding:18px 0;text-align:center">该区间暂无流量数据（采样启动后逐步累积）</div>';
+		return;
+	}
+	var head = document.createElement('div'); head.className = 'ace-cal-head';
+	var calTitle = { day: '流量日历 · 每格一天', week: '流量日历 · 每格一周',
+		month: '流量日历 · 每格一月', year: '流量日历 · 每格一年' }[range];
+	head.innerHTML = '<span class="ace-cal-title">' + calTitle + '</span><span class="ace-cal-nav">' +
+		(range === 'day' ? '本月' : (range === 'week' ? '近 12 周' : (range === 'month' ? '本年' : '近 5 年'))) + '</span>';
+	wrap.appendChild(head);
+
+	var cal = document.createElement('div');
+	cal.className = 'ace-cal' + (range === 'week' || range === 'month' ? ' wide' : (range === 'year' ? ' years' : ''));
+	if (range === 'day') {
+		['日','一','二','三','四','五','六'].forEach(function (d) {
+			var e = document.createElement('div'); e.className = 'dow'; e.textContent = d; cal.appendChild(e);
+		});
+		var sd = (h.meta && h.meta.startDow) || 0;
+		for (var z = 0; z < sd; z++) {
+			var b = document.createElement('div'); b.className = 'ace-cell blank'; cal.appendChild(b);
+		}
+	}
+	var max = 1;
+	for (var i = 0; i < buckets.length; i++) if (buckets[i].down > max) max = buckets[i].down;
+	var defaultSel = range === 'day' ? new Date().getDate() - 1 : buckets.length - 1;
+	var cells = [];
+	buckets.forEach(function (b, i) {
+		var c = document.createElement('div');
+		c.className = 'ace-cell lv' + aceLevel(b.down, max) + (i === defaultSel ? ' sel' : '') + (b.down <= 0 ? ' nodata' : '');
+		c.innerHTML = '<div class="lbl">' + (b.label || '') + '</div><div><div class="v">' + aceBucketFmt(b.down) +
+			'</div><div class="u">↑ ' + aceBucketFmt(b.up) + '</div></div>';
+		c.addEventListener('mouseenter', function (e) {
+			var pct = totalDown > 0 ? (b.down / totalDown * 100) : 0;
+			var ratio = max > 0 ? (b.down / max * 100) : 0;
+			var html = '<div class="t">' + (b.label || '') + ' · ' +
+				({ day: '当天', week: '当周', month: '当月', year: '当年' }[range]) + '</div>' +
+				'<div class="r"><span>下载</span><b class="d">' + aceBucketFmt(b.down) + '</b></div>' +
+				'<div class="r"><span>上传</span><b class="u">' + aceBucketFmt(b.up) + '</b></div>' +
+				'<div class="r"><span>占区间</span><b>' + pct.toFixed(1) + '%</b></div>' +
+				'<div class="bar"><i style="width:' + ratio.toFixed(1) + '%"></i></div>';
+			if (range === 'week' && b.parts) {
+				var pm = Math.max.apply(null, b.parts);
+				html += '<div class="spark">' + b.parts.map(function (p) {
+					return '<i style="height:' + Math.max(8, pm > 0 ? p / pm * 100 : 8).toFixed(0) + '%"></i>';
+				}).join('') + '</div><div class="hintline">近 7 天分布</div>';
+			}
+			aceTipShow(html, e);
+		});
+		c.addEventListener('mousemove', function (e) { aceTipMove(e); });
+		c.addEventListener('mouseleave', aceTipHide);
+		c.addEventListener('click', function () { showDetail(i); });
+		cal.appendChild(c); cells.push(c);
+	});
+	wrap.appendChild(cal);
+
+	var detail = document.createElement('div'); detail.className = 'ace-daydetail'; wrap.appendChild(detail);
+	function showDetail(idx) {
+		var b = buckets[idx]; if (!b) return;
+		var total = b.down + b.up;
+		var extra = '';
+		if (range === 'week' && b.parts) {
+			var mx = Math.max.apply(null, b.parts);
+			extra = '<span class="spark">' + b.parts.map(function (p) {
+				return '<i style="height:' + Math.max(8, mx > 0 ? p / mx * 100 : 8).toFixed(0) + '%"></i>';
+			}).join('') + '</span><span>7 天分布</span>';
+		}
+		detail.innerHTML = '<span><b>' + (b.label || '') + ' 明细</b></span><span class="sep">|</span>' +
+			'<span>下载 <b>' + aceBucketFmt(b.down) + '</b></span>' +
+			'<span>上传 <b>' + aceBucketFmt(b.up) + '</b></span>' +
+			'<span class="bar"><i style="width:' + (total > 0 ? b.down / total * 100 : 0).toFixed(1) + '%;background:#ff9838"></i>' +
+			'<i style="width:' + (total > 0 ? b.up / total * 100 : 0).toFixed(1) + '%;background:#f2687e"></i></span>' + extra;
+		for (var k = 0; k < cells.length; k++) cells[k].classList.toggle('sel', k === idx);
+	}
+	showDetail(Math.min(defaultSel, buckets.length - 1));
+
+	var scale = document.createElement('div'); scale.className = 'ace-scale';
+	scale.innerHTML = '<span>少</span>' + [0,1,2,3,4,5].map(function (l) {
+		return '<i class="ace-cell lv' + l + '" style="aspect-ratio:auto;min-height:0;padding:0;width:14px;height:9px"></i>';
+	}).join('') + '<span>多</span>';
+	wrap.appendChild(scale);
+}
+
+/* 流量走势：平滑曲线 + 垂直渐变填充，两条曲线叠在一张图上。 */
 function aceSmoothPath(ctx, pts, skipMove) {
 	var n = pts.length;
 	if (n < 2) return;
@@ -931,32 +1104,21 @@ function aceDrawFlow() {
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 	ctx.clearRect(0, 0, W, H);
 
-	var series = aceFlowSeries();
-	var down = series.down, up = series.up;
 	var max = 1, i;
-	if (series.hist) {
-		max = aceBucketStats(aceHist.buckets || []).max;
-	} else {
-		for (i = 0; i < down.length; i++) if (down[i] > max) max = down[i];
-		for (i = 0; i < up.length; i++) if (up[i] > max) max = up[i];
-	}
+	for (i = 0; i < aceSparkDown.length; i++) if (aceSparkDown[i] > max) max = aceSparkDown[i];
+	for (i = 0; i < aceSparkUp.length; i++) if (aceSparkUp[i] > max) max = aceSparkUp[i];
 
 	var pad = 6, base = H - pad;
-	/* 实时档右对齐（新数据从右边进）；历史档铺满整宽（时间从左到右）。 */
-	var step = series.hist
-		? (down.length > 1 ? W / (down.length - 1) : 0)
-		: W / (SPARK_MAX - 1);
+	var step = W / (SPARK_MAX - 1);
 	function points(data) {
-		var x0 = series.hist ? 0 : W - (data.length - 1) * step, pts = [];
+		var x0 = W - (data.length - 1) * step, pts = [];
 		for (var j = 0; j < data.length; j++) {
-			/* 三点平滑（1-2-1 加权），削掉采样抖动，峰谷更圆润 */
 			var p = data[j > 0 ? j - 1 : 0], c = data[j], n = data[j + 1 < data.length ? j + 1 : data.length - 1];
 			var v = (p + 2 * c + n) / 4;
 			pts.push([x0 + j * step, base - (v / max) * (H - pad * 2)]);
 		}
 		return pts;
 	}
-	/* 先画下载（青），再画上传（紫），与图例顺序一致 */
 	function fillArea(data, rgb) {
 		if (data.length < 2) return;
 		var pts = points(data);
@@ -964,23 +1126,32 @@ function aceDrawFlow() {
 		grad.addColorStop(0, 'rgba(' + rgb + ',0.55)');
 		grad.addColorStop(0.55, 'rgba(' + rgb + ',0.18)');
 		grad.addColorStop(1, 'rgba(' + rgb + ',0.01)');
-		ctx.beginPath();
-		ctx.moveTo(pts[0][0], base);
-		ctx.lineTo(pts[0][0], pts[0][1]);
-		aceSmoothPath(ctx, pts, true);
-		ctx.lineTo(pts[pts.length - 1][0], base);
-		ctx.closePath();
-		ctx.fillStyle = grad;
-		ctx.fill();
-		/* 顶部描一条细线，让峰形更清晰 */
-		ctx.beginPath();
-		aceSmoothPath(ctx, pts);
-		ctx.strokeStyle = 'rgba(' + rgb + ',0.85)';
-		ctx.lineWidth = 1.5;
-		ctx.stroke();
+		ctx.beginPath(); ctx.moveTo(pts[0][0], base); ctx.lineTo(pts[0][0], pts[0][1]);
+		aceSmoothPath(ctx, pts, true); ctx.lineTo(pts[pts.length - 1][0], base); ctx.closePath();
+		ctx.fillStyle = grad; ctx.fill();
+		ctx.beginPath(); aceSmoothPath(ctx, pts);
+		ctx.strokeStyle = 'rgba(' + rgb + ',0.85)'; ctx.lineWidth = 1.5; ctx.stroke();
 	}
-	fillArea(down, '255,152,56');   /* 下载：橙 */
-	fillArea(up, '242,104,126');    /* 上传：珊瑚红 */
+	fillArea(aceSparkDown, '255,152,56');
+	fillArea(aceSparkUp, '242,104,126');
+
+	/* 实时曲线悬停：显示最近采样点的速率 */
+	if (!cv._hoverBound) {
+		cv._hoverBound = true;
+		cv.addEventListener('mousemove', function (e) {
+			if (ACE_FLOW_RANGE !== 'live' || !aceSparkDown.length) return;
+			var r = cv.getBoundingClientRect();
+			var frac = (e.clientX - r.left) / (r.width || 1);
+			var idx = Math.max(0, Math.min(aceSparkDown.length - 1, Math.round(frac * (SPARK_MAX - 1))));
+			var d = aceSparkDown[idx], u = aceSparkUp[idx];
+			var secs = Math.round((aceSparkDown.length - 1 - idx) * 2.5);
+			aceTipShow('<div class="t">' + (secs === 0 ? '现在' : secs + ' 秒前') + '</div>' +
+				'<div class="r"><span>下载</span><b class="d">' + aceFmtRate(d) + '</b></div>' +
+				'<div class="r"><span>上传</span><b class="u">' + aceFmtRate(u) + '</b></div>' +
+				'<div class="hintline">每 2.5 秒采样</div>', e);
+		});
+		cv.addEventListener('mouseleave', aceTipHide);
+	}
 }
 
 function aceRender(d) {
@@ -1018,34 +1189,18 @@ function aceRender(d) {
 			}
 		}
 		if (!d.connected) { aceSparkUp = []; aceSparkDown = []; }
-	}
-	aceDrawFlow();
-	/* 没数据时数值灰掉、曲线区给一句提示，别让人对着空画布猜 */
-	var histFlow = ACE_FLOW_RANGE !== 'live' && aceHist && aceHist.range === ACE_FLOW_RANGE
-		&& aceHist.buckets && aceBucketStats(aceHist.buckets).down > 0;
-	var hasFlow = ACE_FLOW_RANGE === 'live'
-		? (d.connected && aceSparkDown.length > 0)
-		: !!histFlow;
-	var fe = document.getElementById('flowEmpty');
-	if (fe) {
-		fe.style.display = hasFlow ? 'none' : '';
-		fe.textContent = ACE_FLOW_RANGE === 'live'
-			? '连接后显示实时曲线'
-			: '该区间暂无流量数据（采样启动后逐步累积）';
-	}
-	if (!hasFlow) {
-		document.getElementById('tDown').className = 'v dim';
-		document.getElementById('tUp').className = 'v dim';
-		if (ACE_FLOW_RANGE === 'live') {
+		aceDrawFlow();
+		var fe = document.getElementById('flowEmpty');
+		if (fe) fe.style.display = (d.connected && aceSparkDown.length > 0) ? 'none' : '';
+		if (!(d.connected && aceSparkDown.length > 0)) {
+			document.getElementById('tDown').className = 'v dim';
+			document.getElementById('tUp').className = 'v dim';
 			document.getElementById('tDown').textContent = '—';
 			document.getElementById('tUp').textContent = '—';
+		} else {
+			document.getElementById('tDown').className = 'v down';
+			document.getElementById('tUp').className = 'v up';
 		}
-	} else {
-		document.getElementById('tDown').className = 'v down';
-		document.getElementById('tUp').className = 'v up';
-	}
-	aceLast = d; aceLastT = Date.now();
-	if (ACE_FLOW_RANGE === 'live') {
 		if (d.connected && d.up_total !== undefined) {
 			document.getElementById('tDownTot').textContent = '累计下载 ' + aceFmtSize(d.down_total);
 			document.getElementById('tUpTot').textContent = '累计上传 ' + aceFmtSize(d.up_total);
@@ -1054,6 +1209,7 @@ function aceRender(d) {
 			document.getElementById('tUpTot').textContent = '';
 		}
 	}
+	aceLast = d; aceLastT = Date.now();
 
 	/* pending 期间点按钮一律按「取消/断开」走（stop 对未连接也安全） */
 	var dialSt = 'off';
@@ -1624,15 +1780,10 @@ document.getElementById('f-region').onchange = function () {
 		for (var i = 0; i < all.length; i++) {
 			all[i].className = all[i].getAttribute('data-range') === r ? 'on' : '';
 		}
-		if (r === 'live') {
-			aceHist = null;      /* 迟到回包会被 range 检查挡掉 */
-			aceUpdateFlowLabels();
-			aceDrawFlow();
-		} else {
-			aceHist = null;
-			aceUpdateFlowLabels();
-			aceLoadFlowHistory(r);
-		}
+		aceTipHide();
+		aceHist = null;      /* 迟到回包会被 range 检查挡掉 */
+		aceRenderFlowPanel();
+		if (r !== 'live') aceLoadFlowHistory(r);
 	});
 })();
 /* 历史档 60s 刷新（采样粒度 1 分钟）；实时档不受影响。 */
@@ -1643,6 +1794,7 @@ document.addEventListener('visibilitychange', function () {
 	if (!document.hidden && ACE_FLOW_RANGE !== 'live') aceLoadFlowHistory(ACE_FLOW_RANGE, true);
 });
 
+aceRenderFlowPanel();
 aceFillPickers();
 ringFit();
 requestAnimationFrame(ringDraw);

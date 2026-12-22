@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""api_traffic 的桶生成逻辑单测。
+"""api_traffic 格子聚合单测（lupa 执行从 ace.lua 抠出的纯函数）。
 
-从 ace.lua 里把 TRAFFIC_RANGES / traffic_buckets 原样抠出来，在 Lua 运行时里
-执行（不依赖 LuCI），验证：
-  1. 四种 range 的点数、跨度、桶间隔；
-  2. Lua 生成的桶起点 epoch 与 SQL bucket_sql 对同一时间戳算出的值一致；
-  3. 聚合 SQL 在不同 range 下跑通，空桶填零后区间总量守恒。
+验证：
+  1. 四档格子数量与边界（日=本月每天、周=近12周、月=12月、年=近5年）；
+  2. Lua 格子起点 epoch 与 SQL bucket_sql 对同时间戳算出的值一致；
+  3. 聚合 SQL 跑通、空桶填零、区间总量守恒；
+  4. 周档 label 是日期范围，part 落位正确。
 
-依赖：lupa（仅本地测试用，不进 ipk）。
 用法：PYTHONPATH=/tmp/lua-check python3 tests/traffic-aggregation.test.py
 """
 import os
@@ -18,7 +17,6 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LUA_FILE = os.path.join(ROOT, "files/usr/lib/lua/luci/controller/ace.lua")
 
-# Lua os.date 与 SQLite localtime 都读系统 TZ；路由器上即系统时区。
 os.environ.setdefault("TZ", "Asia/Shanghai")
 time.tzset()
 
@@ -29,74 +27,94 @@ def load_chunk():
     src = open(LUA_FILE, encoding="utf-8").read()
     start = src.index("local TRAFFIC_DB =")
     end = src.index("function api_traffic()")
-    return src[start:end] + "\n_G.traffic_buckets = traffic_buckets\n_G.TRAFFIC_RANGES = TRAFFIC_RANGES\n"
+    return (src[start:end] +
+            "\n_G.traffic_buckets = traffic_buckets\n"
+            "_G.traffic_label = traffic_label\n"
+            "_G.TRAFFIC_GRID = TRAFFIC_GRID\n")
 
 
-def as_list(lua_table):
-    return [lua_table[i] for i in range(1, len(lua_table) + 1)]
+def as_list(t):
+    return [t[i] for i in range(1, len(t) + 1)]
 
 
 def main():
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute(load_chunk())
-    buckets_fn = lua.globals().traffic_buckets
-    ranges = lua.globals().TRAFFIC_RANGES
-    now = 1797900000  # 固定时间，避免测试随时钟漂移
+    buckets, label = lua.globals().traffic_buckets, lua.globals().traffic_label
+    grid = lua.globals().TRAFFIC_GRID
+    # 固定 2026-12-22 中午，避免测试随时钟漂移
+    now = int(time.mktime(time.strptime("2026-12-22 12:00:00", "%Y-%m-%d %H:%M:%S")))
 
-    expected = {"day": (145, 600), "week": (169, 3600), "month": (31, 86400)}
-    for range_name, (want_n, want_step) in expected.items():
-        starts = as_list(buckets_fn(range_name, now))
-        assert len(starts) == want_n, f"{range_name}: 期望 {want_n} 点，实际 {len(starts)}"
-        assert starts[1] - starts[0] == want_step, (
-            f"{range_name}: 期望步长 {want_step}，实际 {starts[1] - starts[0]}"
-        )
+    # 1) 格子序列
+    db = as_list(buckets("day", now))
+    assert len(db) == 31, f"day 应 31 格，实际 {len(db)}"
+    assert db[0] == int(time.mktime(time.strptime("2026-12-01 00:00:00", "%Y-%m-%d %H:%M:%S")))
+    assert db[-1] == int(time.mktime(time.strptime("2026-12-31 00:00:00", "%Y-%m-%d %H:%M:%S")))
 
-    year = as_list(buckets_fn("year", now))
-    assert len(year) == 12 and len(set(year)) == 12, f"year 应有 12 个不同月初: {year}"
+    wk = as_list(buckets("week", now))
+    assert len(wk) == 12, f"week 应 12 格，实际 {len(wk)}"
+    assert all(wk[i + 1] - wk[i] == 7 * 86400 for i in range(11)), "week 步长应 7 天"
+    assert time.strftime("%w", time.localtime(wk[-1])) == "1", "week 末格应是周一"
 
-    # Lua 桶起点必须能被 SQL bucket_sql 对同一时间戳算出来（填零靠它匹配）。
+    mo = as_list(buckets("month", now))
+    assert len(mo) == 12 and mo[0] == int(time.mktime(time.strptime("2026-01-01 00:00:00", "%Y-%m-%d %H:%M:%S")))
+    yr = as_list(buckets("year", now))
+    assert len(yr) == 5 and time.localtime(yr[0]).tm_year == 2022 and time.localtime(yr[-1]).tm_year == 2026
+    print("ok 1/4 格子序列")
+
+    # 2) Lua 起点与 SQL 桶边界一致
     conn = sqlite3.connect(":memory:")
-    probes = [now - 300, now - 180, now - 3600, now - 80000]  # 全在 day 范围内
-    for range_name in ("day", "week", "month", "year"):
-        bucket_sql = ranges[range_name]["bucket_sql"]
-        starts = set(as_list(buckets_fn(range_name, now)))
+    probes_by_range = {
+        "day": [now - 300, now - 3600, now - 4 * 86400],          # 本月内
+        "week": [now - 300, now - 3600, now - 4 * 86400, now - 40 * 86400],
+        "month": [now - 300, now - 3600, now - 40 * 86400],
+        "year": [now - 300, now - 40 * 86400],
+    }
+    for r in ("day", "week", "month", "year"):
+        probes = probes_by_range[r]
+        sql_expr = grid[r]["bucket_sql"]
+        starts = set(as_list(buckets(r, now)))
         for ts in probes:
-            # bucket_sql 里唯一的裸标识符就是列名 ts，字面量里没有连续的 "ts"。
-            expr = bucket_sql.replace("ts", str(ts))
-            sql_bucket = int(conn.execute(f"SELECT {expr}").fetchone()[0])
-            assert sql_bucket in starts, (
-                f"{range_name}: ts={ts} 的 SQL 桶 {sql_bucket} 不在 Lua 桶序列里"
-            )
-    print("ok 1/2 桶序列与 SQL 边界对齐")
+            expr = sql_expr.replace("ts", str(ts))
+            got = int(conn.execute(f"SELECT {expr}").fetchone()[0])
+            assert got in starts, f"{r}: ts={ts} 的桶 {got} 不在格子序列"
+    print("ok 2/4 SQL 边界对齐")
 
-    # 聚合 SQL 跑通 + 空桶填零 + 区间总量守恒。
-    conn.execute(
-        "CREATE TABLE traffic (ts INTEGER PRIMARY KEY, up_delta INTEGER, "
-        "down_delta INTEGER, up_total INTEGER, down_total INTEGER)"
-    )
+    # 3) 聚合 SQL + 填零 + 总量守恒
+    conn.execute("CREATE TABLE traffic (ts INTEGER PRIMARY KEY, up_delta INTEGER, "
+                 "down_delta INTEGER, up_total INTEGER, down_total INTEGER)")
     samples = [
         (now - 300, 100, 200, 100, 200),
         (now - 180, 50, 80, 150, 280),
-        (now - 100000, 7, 9, 7, 9),  # day 范围外，不应计入
+        (now - 400 * 86400, 7, 9, 7, 9),  # 400 天前，所有档都在范围外
     ]
     conn.executemany("INSERT INTO traffic VALUES (?,?,?,?,?)", samples)
-    for range_name in ("day", "week", "month", "year"):
-        bucket_sql = ranges[range_name]["bucket_sql"]
-        starts = as_list(buckets_fn(range_name, now))
-        sql = (
-            f"SELECT {bucket_sql} AS b, SUM(up_delta), SUM(down_delta) "
-            "FROM traffic WHERE ts >= ? GROUP BY b ORDER BY b"
-        )
-        sums = {}
-        for b, up, down in conn.execute(sql, (starts[0],)):
-            sums[int(b)] = (up, down)
-        buckets = [(ts, *sums.get(ts, (0, 0))) for ts in starts]
-        # day 只覆盖 24h，第三个样本(now-100000)在范围外；其余 range 都覆盖它。
-        want_up = 150 if range_name == "day" else 157
-        want_down = 280 if range_name == "day" else 289
-        assert sum(b[1] for b in buckets) == want_up, f"{range_name}: 区间上传总量错误"
-        assert sum(b[2] for b in buckets) == want_down, f"{range_name}: 区间下载总量错误"
-    print("ok 2/2 SQL 聚合与区间总量")
+    for r in ("day", "week", "month", "year"):
+        starts = as_list(buckets(r, now))
+        sql = (f"SELECT {grid[r]['bucket_sql']} AS b, SUM(up_delta), SUM(down_delta) "
+               "FROM traffic WHERE ts >= ? GROUP BY b ORDER BY b")
+        sums = {int(b): (u, d) for b, u, d in conn.execute(sql, (starts[0] - 7 * 86400,))}
+        cells = [(ts, *sums.get(ts, (0, 0))) for ts in starts]
+        # 只有年档(近5年)含 400 天前的样本；月档是本年 1-12 月，不含。
+        in_range = (r == "year")
+        want_up = 150 + (7 if in_range else 0)
+        want_down = 280 + (9 if in_range else 0)
+        assert sum(c[1] for c in cells) == want_up, f"{r} 上传总量错"
+        assert sum(c[2] for c in cells) == want_down, f"{r} 下载总量错"
+    print("ok 3/4 聚合与总量")
+
+    # 4) label 与周档 parts 落位
+    assert label("day", db[0]) == "12/01"
+    assert label("month", mo[0]) == "01月"
+    assert label("year", yr[-1]) == "2026"
+    wl = label("week", wk[-1])
+    assert "-" in wl, f"周 label 应是日期范围，实际 {wl}"
+    dsql = (f"SELECT {grid['day']['bucket_sql']} AS b, SUM(down_delta) "
+            "FROM traffic WHERE ts >= ? GROUP BY b ORDER BY b")
+    day_sums = {int(b): d for b, d in conn.execute(dsql, (wk[-1] - 2 * 86400,))}
+    parts = [day_sums.get(wk[-1] + k * 86400, 0) for k in range(7)]
+    assert sum(parts) == 280, f"周 7 天分布之和应等于该周下载量，实际 {parts}"
+    print("ok 4/4 label 与周分布")
 
     print("ALL PASS")
 

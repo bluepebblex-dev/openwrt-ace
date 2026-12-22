@@ -1,5 +1,5 @@
-/* 流量卡片历史档的单测（纯 node，无依赖）。
- * 从 overview.htm 里抠出 aceBucketStats / aceFlowSeries 的源码执行，
+/* 流量卡片纯函数单测（纯 node，无依赖）。
+ * 从 overview.htm 抠出 aceFmtSize / aceBucketFmt / aceLevel 源码执行，
  * 保证测的就是生产代码。用法: node tests/traffic-chart.test.js
  */
 'use strict';
@@ -33,60 +33,29 @@ function extractFunction(text, name) {
   assert.fail(name + ' 函数体没闭合');
 }
 
-const code = extractFunction(src, 'aceBucketStats') + '\n' + extractFunction(src, 'aceFlowSeries');
+const code = ['aceFmtSize', 'aceBucketFmt', 'aceLevel'].map(n => extractFunction(src, n)).join('\n');
+const ctx = {};
+vm.createContext(ctx);
+vm.runInContext(code, ctx);
 
-function context(range, hist, sparkUp, sparkDown) {
-  const ctx = {
-    ACE_FLOW_RANGE: range,
-    aceHist: hist,
-    aceSparkUp: sparkUp || [],
-    aceSparkDown: sparkDown || []
-  };
-  vm.createContext(ctx);
-  vm.runInContext(code, ctx);
-  return ctx;
-}
+assert.strictEqual(ctx.aceFmtSize(0), '0 B');
+assert.strictEqual(ctx.aceFmtSize(1536), '1.5 KB');
+assert.strictEqual(ctx.aceFmtSize(5 * 1048576), '5.0 MB');
+assert.strictEqual(ctx.aceFmtSize(2 * 1073741824), '2.00 GB');
+console.log('ok 1/3 顶部数字格式化');
 
-// 1) 空桶：max 至少 1，总量 0（曲线不会除零）
-{
-  const s = context('day', { range: 'day', buckets: [] }).aceBucketStats([]);
-  assert.strictEqual(s.max, 1); assert.strictEqual(s.up, 0); assert.strictEqual(s.down, 0);
-  console.log('ok 1/4 空桶安全');
-}
+assert.strictEqual(ctx.aceBucketFmt(0), '0 KB');
+assert.strictEqual(ctx.aceBucketFmt(1536), '2 KB');
+assert.strictEqual(ctx.aceBucketFmt(5 * 1048576), '5.0 MB');
+console.log('ok 2/3 格子数字格式化');
 
-// 2) 正常桶：最大值与区间总量
-{
-  const buckets = [
-    { ts: 1, up: 10, down: 100 },
-    { ts: 2, up: 30, down: 20 },
-    { ts: 3, up: 5, down: 90 }
-  ];
-  const s = context('day', { range: 'day', buckets }).aceBucketStats(buckets);
-  assert.strictEqual(s.max, 100); assert.strictEqual(s.up, 45); assert.strictEqual(s.down, 210);
-  console.log('ok 2/4 最大值与总量');
-}
-
-// 3) 实时档返回内存 spark，不读历史
-{
-  const ctx = context('live', { range: 'day', buckets: [{ ts: 1, up: 999, down: 999 }] }, [7, 8], [1, 2]);
-  const series = ctx.aceFlowSeries();
-  assert.strictEqual(series.hist, false);
-  assert.strictEqual(series.up.join(','), '7,8');
-  assert.strictEqual(series.down.join(','), '1,2');
-  console.log('ok 3/4 实时档取 spark');
-}
-
-// 4) 历史档取 buckets，且迟到/错档回包不会被采纳
-{
-  const buckets = [{ ts: 1, up: 4, down: 5 }, { ts: 2, up: 6, down: 7 }];
-  const good = context('week', { range: 'week', buckets }, [100], [200]).aceFlowSeries();
-  assert.strictEqual(good.hist, true);
-  assert.strictEqual(good.up.join(','), '4,6');
-  assert.strictEqual(good.down.join(','), '5,7');
-
-  const stale = context('week', { range: 'day', buckets }, [100], [200]).aceFlowSeries();
-  assert.strictEqual(stale.hist, false, '档位不匹配时不能画历史数据');
-  console.log('ok 4/4 历史档取桶且拒错档');
-}
+assert.strictEqual(ctx.aceLevel(0, 100), 0);
+assert.strictEqual(ctx.aceLevel(10, 100), 1);
+assert.strictEqual(ctx.aceLevel(30, 100), 2);
+assert.strictEqual(ctx.aceLevel(50, 100), 3);
+assert.strictEqual(ctx.aceLevel(70, 100), 4);
+assert.strictEqual(ctx.aceLevel(100, 100), 5);
+assert.strictEqual(ctx.aceLevel(5, 0), 0);
+console.log('ok 3/3 色阶分级');
 
 console.log('ALL PASS');

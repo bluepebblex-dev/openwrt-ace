@@ -686,83 +686,123 @@ function api_probe()
 end
 
 -- 流量统计（日/周/月/年）：只读 diag.db 的 traffic 表（ace-traffic-sample.sh
--- 每分钟采一次增量）。先前实时曲线只存在浏览器内存里，刷新页面就没了；
--- 这里把历史落 SQLite，按桶聚合后一次吐给前端，前端不用再自己算。
+-- 每分钟采一次增量）。历史落 SQLite，按「每格一个时间单位」聚合后吐给前端：
+--   日 = 本月每天（日历）  周 = 近 12 周（每格一周）
+--   月 = 本年 12 个月      年 = 近 5 年（每格一年）
+-- 格子自带 label（前端不用碰时区）与周档的 7 天分布 parts。
 --
--- 桶按「本地时间」对齐：SQLite 的 localtime 与 Lua 的 os.date 都读系统 TZ，
--- 两边算出同一个 epoch 桶起点。用整数 epoch 做 key，不用字符串时间格式——
--- 后者按 %H%M 分组会得到 1440 个分钟桶，而界面只要 144 个十分钟桶，填零全错位。
+-- 桶起点用整数 epoch：SQLite 的 localtime / weekday 与 Lua 的 os.date 都读
+-- 系统 TZ，两边算出同一个值。用字符串时间格式做 key 会按分钟分出上千个桶，
+-- 和界面的一格一天/一周对不上。
 local TRAFFIC_DB = "/etc/ace/diag.db"
-local TRAFFIC_RANGES = {
-	day   = { step = 600,   span = 86400,   bucket_sql = "ts - (ts % 600)" },
-	week  = { step = 3600,  span = 604800,  bucket_sql = "ts - (ts % 3600)" },
-	month = { step = 86400, span = 2592000, bucket_sql = "cast(strftime('%s', datetime(ts, 'unixepoch', 'localtime', 'start of day', 'utc')) as integer)" },
-	year  = { step = 0,     span = 31536000, bucket_sql = "cast(strftime('%s', datetime(ts, 'unixepoch', 'localtime', 'start of month', 'utc')) as integer)" },
+local DAY = 86400
+local TRAFFIC_GRID = {
+	-- 本地 start of day
+	day   = { bucket_sql = "cast(strftime('%s', datetime(ts, 'unixepoch', 'localtime', 'start of day', 'utc')) as integer)" },
+	-- 本地周一 0 点：按 wday 回退到所在周的周一（0=周日退 6 天，1=周一退 0 天…）。
+	-- 不用 weekday 1：它只改日期不清时间，且遇到周一会退到上一周，和 Lua 侧对不上。
+	week  = { bucket_sql = "cast(strftime('%s', datetime(ts, 'unixepoch', 'localtime', 'start of day', '-' || ((cast(strftime('%w', ts, 'unixepoch', 'localtime') as integer) + 6) % 7) || ' days', 'utc')) as integer)" },
+	month = { bucket_sql = "cast(strftime('%s', datetime(ts, 'unixepoch', 'localtime', 'start of month', 'utc')) as integer)" },
+	year  = { bucket_sql = "cast(strftime('%s', datetime(ts, 'unixepoch', 'localtime', 'start of year', 'utc')) as integer)" },
 }
 
--- 生成完整桶序列（含没有采样点的空桶，前端直接画不用补洞）。
--- 返回的是桶起点 epoch 数组，和 SQL 的 bucket_sql 算出的值严格相同。
+-- 生成完整格子序列（含无数据的空格，前端直接铺不用补洞）。
 local function traffic_buckets(range, now)
-	local cfg = TRAFFIC_RANGES[range]
-	local out, ts = {}, nil
-	if range == "year" then
-		-- 按月：从 11 个月前的月初开始，共 12 点。os.time 会自动归一化 month<1。
-		for i = 11, 0, -1 do
-			local d = os.date("*t", now)
-			d.day, d.hour, d.min, d.sec = 1, 0, 0, 0
-			d.month = d.month - i
-			out[#out + 1] = os.time(d)
+	local out, d = {}, os.date("*t", now)
+	if range == "day" then
+		-- 本月 1 号到月末，每天一格
+		local first = os.time({ year = d.year, month = d.month, day = 1, hour = 0, min = 0, sec = 0 })
+		local next_first = os.time({ year = d.year, month = d.month + 1, day = 1, hour = 0, min = 0, sec = 0 })
+		local t = first
+		while t < next_first do
+			out[#out + 1] = t
+			t = t + DAY
 		end
-	else
-		ts = now - cfg.span
-		if range == "month" then
-			local d = os.date("*t", ts)
-			d.hour, d.min, d.sec = 0, 0, 0
-			ts = os.time(d)
-		else
-			ts = ts - (ts % cfg.step)
+	elseif range == "week" then
+		-- 本周一往前 11 周，共 12 格。Lua wday: 1=周日 → 回退 6 天；2=周一 → 0
+		local back = (d.wday + 5) % 7
+		local monday = os.time({ year = d.year, month = d.month, day = d.day - back, hour = 0, min = 0, sec = 0 })
+		local t = monday - 11 * 7 * DAY
+		for _ = 1, 12 do
+			out[#out + 1] = t
+			t = t + 7 * DAY
 		end
-		local n = math.floor(cfg.span / cfg.step) + 1
-		for _ = 1, n do
-			out[#out + 1] = ts
-			ts = ts + cfg.step
+	elseif range == "month" then
+		for m = 1, 12 do
+			out[#out + 1] = os.time({ year = d.year, month = m, day = 1, hour = 0, min = 0, sec = 0 })
+		end
+	else -- year：近 5 年
+		for i = 4, 0, -1 do
+			out[#out + 1] = os.time({ year = d.year - i, month = 1, day = 1, hour = 0, min = 0, sec = 0 })
 		end
 	end
 	return out
 end
 
+local function traffic_label(range, ts)
+	if range == "day"   then return os.date("%m/%d", ts) end
+	if range == "week"  then return os.date("%m/%d", ts) .. "-" .. os.date("%m/%d", ts + 6 * DAY) end
+	if range == "month" then return os.date("%m月", ts) end
+	return os.date("%Y", ts)
+end
+
 function api_traffic()
 	local range = http.formvalue("range") or "day"
-	if not TRAFFIC_RANGES[range] then range = "day" end
-	local cfg = TRAFFIC_RANGES[range]
+	if not TRAFFIC_GRID[range] then range = "day" end
+	local cfg = TRAFFIC_GRID[range]
 	local now = os.time()
 	local starts = traffic_buckets(range, now)
-	local first = starts[1] or (now - cfg.span)
+	local first = starts[1] or (now - 400 * DAY)
 
-	local sums = {}
+	local sums, day_sums = {}, {}
 	if fs.access(TRAFFIC_DB) then
-		-- 多取一个桶的边界数据，避免起点对齐把最左一截切掉。
+		-- 多取一周边界，避免起点对齐切掉最左一格的数据。
 		local sql = string.format(
 			"select %s as b, sum(up_delta), sum(down_delta) from traffic " ..
 			"where ts >= %d group by b order by b;",
-			cfg.bucket_sql, first - 2 * math.max(cfg.step, 86400))
+			cfg.bucket_sql, first - 7 * DAY)
 		local raw = sys.exec("sqlite3 -noheader -list '" .. TRAFFIC_DB .. "' \"" .. sql .. "\" 2>/dev/null") or ""
 		for line in raw:gmatch("[^\n]+") do
 			local b, up, down = line:match("^(%d+)%s*|%s*(%d+)%s*|%s*(%d+)")
 			if b and up and down then sums[tonumber(b)] = { tonumber(up), tonumber(down) } end
 		end
+		-- 周档额外按天聚合一次，给每格的 7 天迷你柱用。
+		if range == "week" then
+			local dsql = string.format(
+				"select %s as b, sum(down_delta) from traffic where ts >= %d group by b order by b;",
+				TRAFFIC_GRID.day.bucket_sql, first - 2 * DAY)
+			local draw = sys.exec("sqlite3 -noheader -list '" .. TRAFFIC_DB .. "' \"" .. dsql .. "\" 2>/dev/null") or ""
+			for line in draw:gmatch("[^\n]+") do
+				local b, down = line:match("^(%d+)%s*|%s*(%d+)")
+				if b and down then day_sums[tonumber(b)] = tonumber(down) end
+			end
+		end
 	end
 
 	local buckets, total_up, total_down = {}, 0, 0
-	for _, ts in ipairs(starts) do
+	for i, ts in ipairs(starts) do
 		local v = sums[ts] or { 0, 0 }
-		buckets[#buckets + 1] = { ts = ts, up = v[1], down = v[2] }
+		local b = { ts = ts, label = traffic_label(range, ts), up = v[1], down = v[2] }
+		if range == "week" then
+			-- 该周 7 天的下载分布，按周一到周日固定 7 个槽
+			local parts = {}
+			for k = 0, 6 do parts[k + 1] = day_sums[ts + k * DAY] or 0 end
+			b.parts = parts
+		end
+		buckets[#buckets + 1] = b
 		total_up = total_up + v[1]
 		total_down = total_down + v[2]
 	end
+
+	-- 日档日历排布要知道 1 号是周几（Lua wday 1=周日 → JS 0=周日）。
+	local meta = {}
+	if range == "day" then
+		meta.startDow = (os.date("*t", first).wday - 1)
+		meta.daysInMonth = #starts
+	end
 	http.prepare_content("application/json")
-	http.write_json({ range = range, buckets = buckets, total_up = total_up,
-		total_down = total_down, at = now })
+	http.write_json({ range = range, buckets = buckets, meta = meta,
+		total_up = total_up, total_down = total_down, at = now })
 end
 
 -- 24h 网络质量曲线：只读 diag.db 的 probe 表（diag_collect.sh 每 30 分钟采一次）。
