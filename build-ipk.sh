@@ -31,6 +31,8 @@ cp "$STAGE/bin/ace-engine" "$STAGE/ace/usr/bin/ace-engine"
 cp files/etc/init.d/ace "$STAGE/ace/etc/init.d/ace"
 cp files/etc/config/ace "$STAGE/ace/etc/config/ace"
 cp files/usr/share/ace/run.sh "$STAGE/ace/usr/share/ace/run.sh"
+# 流量采样脚本（crond 每分钟调，写 /etc/ace/diag.db 的 traffic 表）
+cp files/usr/bin/ace-traffic-sample.sh "$STAGE/ace/usr/bin/ace-traffic-sample.sh"
 
 # --- luci-app-ace ---
 mkdir -p "$STAGE/luci/usr/lib/lua/luci/controller" "$STAGE/luci/usr/lib/lua/luci/view/ace" \

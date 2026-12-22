@@ -199,6 +199,17 @@
 	.ace-fv .v.dim { opacity: .4 !important; font-weight: 500; }
 	.ace-flow-chart canvas { display: block; width: 100%; height: 100%; }
 	.ace-flow-tot { display: flex; justify-content: space-between; font-size: 10.5px; opacity: .5; margin-top: 2px; }
+	/* 时间范围切换：实时 / 日 / 周 / 月 / 年。窄屏时 tab 缩小但仍可点。 */
+	.ace-flow-tabs { display: flex; gap: 2px; padding: 2px; border-radius: 7px; background: rgba(128,128,128,.10); }
+	.ace-flow-tabs button {
+		border: 0; background: transparent; color: inherit; cursor: pointer;
+		font-size: 10.5px; line-height: 1; padding: 5px 7px; border-radius: 5px; opacity: .62;
+	}
+	.ace-flow-tabs button:hover { opacity: .9; }
+	.ace-flow-tabs button.on { background: var(--ace-accent, #e07d1c); color: #fff; opacity: 1; }
+	.ace-flow-legend { display: flex; gap: 14px; justify-content: flex-end; font-size: 10.5px; opacity: .55; margin-top: 8px; }
+	.ace-flow-legend span { display: flex; align-items: center; gap: 5px; }
+	.ace-flow-legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 
 	/* 链路卡片 + 瓶颈提示：竖排 label/value（对照设计稿「当前链路」卡） */
 	.ace-link {
@@ -371,16 +382,23 @@
 		<div class="ace-flow-head">
 			<div class="ace-flow-title">
 				<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#e07d1c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2 12 7 12 10 4 14 20 17 12 22 12"></polyline></svg>
-				实时流量
+				流量统计
 			</div>
-			<div class="ace-legend">
-				<span><i class="down"></i>下载</span>
-				<span><i class="up"></i>上传</span>
+			<div class="ace-flow-tabs" id="flowTabs">
+				<button type="button" data-range="live" class="on">实时</button>
+				<button type="button" data-range="day">日</button>
+				<button type="button" data-range="week">周</button>
+				<button type="button" data-range="month">月</button>
+				<button type="button" data-range="year">年</button>
 			</div>
 		</div>
+		<div class="ace-flow-legend">
+			<span><i style="background:#ff9838"></i>下载</span>
+			<span><i style="background:#f2687e"></i>上传</span>
+		</div>
 		<div class="ace-flow-vals">
-			<div class="ace-fv"><div class="k">下载速度</div><div class="v down" id="tDown">—</div></div>
-			<div class="ace-fv"><div class="k">上传速度</div><div class="v up" id="tUp">—</div></div>
+			<div class="ace-fv"><div class="k" id="fDownLabel">下载速度</div><div class="v down" id="tDown">—</div></div>
+			<div class="ace-fv"><div class="k" id="fUpLabel">上传速度</div><div class="v up" id="tUp">—</div></div>
 		</div>
 		<div class="ace-flow-chart">
 			<div class="grid"><i style="top:0"></i><i style="top:33%"></i><i style="top:66%"></i><i style="top:99%"></i></div>
@@ -471,13 +489,18 @@ var ACE_DIAG = '<%=url("admin/services/ace/api/diagnose")%>';
 var ACE_PROBE = '<%=url("admin/services/ace/api/probe")%>';
 var ACE_QUALITY = '<%=url("admin/services/ace/api/quality")%>';
 var ACE_MEM = '<%=url("admin/services/ace/api/mem")%>';
+var ACE_TRAFFIC = '<%=url("admin/services/ace/api/traffic")%>';
 var ACE_HEALTH = '<%=url("admin/services/ace/api/health")%>';
 var ACE_TOKEN = '<%=context.authtoken or ""%>';
 var aceBusy = false;
 var aceLast = null;   /* 上一次 status（流量速率用总量差算） */
 var aceLastT = 0;
-var aceSparkUp = [], aceSparkDown = [];   /* 流量速率采样，最多 40 点 */
+var aceSparkUp = [], aceSparkDown = [];   /* 实时速率采样，最多 40 点 */
 var SPARK_MAX = 40;
+/* 历史档位：live 走原有实时曲线；其余走 api/traffic 落 SQLite 的聚合结果。 */
+var ACE_FLOW_RANGE = 'live';
+var aceHist = null;   /* { range, buckets:[{ts,up,down}], total_up, total_down, at } */
+var aceHistLoading = false;
 
 /* 常用出口国（桌面端 CountryNames 同款语义，HK/TW/MO 按中国地区名显示） */
 var COUNTRY_NAMES = {
@@ -813,6 +836,77 @@ function aceFmtRate(b) {
 	return (b / 1048576).toFixed(1) + ' MB/s';
 }
 
+/* ---------- 历史流量（日/周/月/年，来自 SQLite 聚合） ---------- */
+var ACE_FLOW_LABELS = { live: '', day: '近24小时', week: '近7天', month: '近30天', year: '近12个月' };
+var ACE_FLOW_DAYS = { day: 1, week: 7, month: 30, year: 365 };
+
+/* 纯函数： buckets 的最大值/区间总量。绘制与文案共用，也便于从 htm 抠出单测。 */
+function aceBucketStats(buckets) {
+	var max = 1, up = 0, down = 0;
+	for (var i = 0; i < buckets.length; i++) {
+		var b = buckets[i];
+		if (b.up > max) max = b.up;
+		if (b.down > max) max = b.down;
+		up += b.up; down += b.down;
+	}
+	return { max: max, up: up, down: down };
+}
+
+/* 当前档位要画的数组：实时档用内存 spark，历史档用 api/traffic 的桶。 */
+function aceFlowSeries() {
+	var hist = ACE_FLOW_RANGE !== 'live' && aceHist && aceHist.range === ACE_FLOW_RANGE;
+	if (!hist) return { down: aceSparkDown.slice(), up: aceSparkUp.slice(), hist: false };
+	var bs = aceHist.buckets || [], down = [], up = [];
+	for (var i = 0; i < bs.length; i++) { down.push(bs[i].down); up.push(bs[i].up); }
+	return { down: down, up: up, hist: true };
+}
+
+function aceUpdateFlowLabels() {
+	var live = ACE_FLOW_RANGE === 'live';
+	var label = ACE_FLOW_LABELS[ACE_FLOW_RANGE] || '';
+	document.getElementById('fDownLabel').textContent = live ? '下载速度' : (label + '下载');
+	document.getElementById('fUpLabel').textContent = live ? '上传速度' : (label + '上传');
+	var elD = document.getElementById('tDown'), elU = document.getElementById('tUp');
+	var elDD = document.getElementById('tDownTot'), elUU = document.getElementById('tUpTot');
+	if (live) {
+		/* 实时数值由 aceRender 每次轮询写入，这里只清掉历史档遗留的量。 */
+		if (aceHist === null) return;
+	}
+	if (!aceHist || aceHist.range !== ACE_FLOW_RANGE || !aceHist.buckets || !aceHist.buckets.length) {
+		elD.textContent = '—'; elU.textContent = '—';
+		elDD.textContent = ''; elUU.textContent = '';
+		return;
+	}
+	var st = aceBucketStats(aceHist.buckets);
+	elD.textContent = aceFmtSize(st.down);
+	elU.textContent = aceFmtSize(st.up);
+	var days = ACE_FLOW_DAYS[ACE_FLOW_RANGE] || 1;
+	elDD.textContent = label + '下载 ' + aceFmtSize(st.down) + ' · 日均 ' + aceFmtSize(Math.round(st.down / days));
+	elUU.textContent = label + '上传 ' + aceFmtSize(st.up) + ' · 日均 ' + aceFmtSize(Math.round(st.up / days));
+}
+
+function aceLoadFlowHistory(range, quiet) {
+	if (aceHistLoading) return;
+	aceHistLoading = true;
+	fetch(ACE_TRAFFIC + '?range=' + encodeURIComponent(range), { credentials: 'same-origin' })
+		.then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+		.then(function (j) {
+			/* 用户已经切到别的档位，迟到的回包不能覆盖当前视图。 */
+			if (ACE_FLOW_RANGE !== range) return;
+			aceHist = j;
+			aceUpdateFlowLabels();
+			aceDrawFlow();
+		})
+		.catch(function (e) {
+			if (!quiet && ACE_FLOW_RANGE === range) {
+				aceHist = null;
+				aceUpdateFlowLabels();
+				aceDrawFlow();
+			}
+		})
+		.then(function () { aceHistLoading = false; });
+}
+
 /* 流量走势：平滑曲线 + 垂直渐变填充，两条曲线叠在一张图上。
    纵轴按两条曲线的共同最大值归一，断连时清空。曲线用 Catmull-Rom 转贝塞尔平滑。 */
 function aceSmoothPath(ctx, pts, skipMove) {
@@ -837,15 +931,23 @@ function aceDrawFlow() {
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 	ctx.clearRect(0, 0, W, H);
 
-	var max = 1;
-	var i;
-	for (i = 0; i < aceSparkDown.length; i++) if (aceSparkDown[i] > max) max = aceSparkDown[i];
-	for (i = 0; i < aceSparkUp.length; i++) if (aceSparkUp[i] > max) max = aceSparkUp[i];
+	var series = aceFlowSeries();
+	var down = series.down, up = series.up;
+	var max = 1, i;
+	if (series.hist) {
+		max = aceBucketStats(aceHist.buckets || []).max;
+	} else {
+		for (i = 0; i < down.length; i++) if (down[i] > max) max = down[i];
+		for (i = 0; i < up.length; i++) if (up[i] > max) max = up[i];
+	}
 
 	var pad = 6, base = H - pad;
-	var step = W / (SPARK_MAX - 1);
+	/* 实时档右对齐（新数据从右边进）；历史档铺满整宽（时间从左到右）。 */
+	var step = series.hist
+		? (down.length > 1 ? W / (down.length - 1) : 0)
+		: W / (SPARK_MAX - 1);
 	function points(data) {
-		var x0 = W - (data.length - 1) * step, pts = [];
+		var x0 = series.hist ? 0 : W - (data.length - 1) * step, pts = [];
 		for (var j = 0; j < data.length; j++) {
 			/* 三点平滑（1-2-1 加权），削掉采样抖动，峰谷更圆润 */
 			var p = data[j > 0 ? j - 1 : 0], c = data[j], n = data[j + 1 < data.length ? j + 1 : data.length - 1];
@@ -877,8 +979,8 @@ function aceDrawFlow() {
 		ctx.lineWidth = 1.5;
 		ctx.stroke();
 	}
-	fillArea(aceSparkDown, '255,152,56');   /* 下载：橙 */
-	fillArea(aceSparkUp, '242,104,126');    /* 上传：珊瑚红 */
+	fillArea(down, '255,152,56');   /* 下载：橙 */
+	fillArea(up, '242,104,126');    /* 上传：珊瑚红 */
 }
 
 function aceRender(d) {
@@ -899,43 +1001,58 @@ function aceRender(d) {
 		warn.style.display = 'none';
 	}
 
-	/* 流量速率：两次轮询总量差 / 实际间隔 */
-	if (d.up_total !== undefined && d.down_total !== undefined && aceLast && aceLastT) {
-		var dt = (Date.now() - aceLastT) / 1000;
-		var up = d.up_total - aceLast.up_total, down = d.down_total - aceLast.down_total;
-		if (dt > 0 && up >= 0 && down >= 0) {
-			var upRate = Math.round(up / dt), downRate = Math.round(down / dt);
-			document.getElementById('tUp').textContent = aceFmtRate(upRate);
-			document.getElementById('tDown').textContent = aceFmtRate(downRate);
-			if (d.connected) {
-				aceSparkUp.push(upRate); aceSparkDown.push(downRate);
-				if (aceSparkUp.length > SPARK_MAX) aceSparkUp.shift();
-				if (aceSparkDown.length > SPARK_MAX) aceSparkDown.shift();
+	/* 流量速率：两次轮询总量差 / 实际间隔（只有实时档写顶部数值） */
+	if (ACE_FLOW_RANGE === 'live') {
+		if (d.up_total !== undefined && d.down_total !== undefined && aceLast && aceLastT) {
+			var dt = (Date.now() - aceLastT) / 1000;
+			var up = d.up_total - aceLast.up_total, down = d.down_total - aceLast.down_total;
+			if (dt > 0 && up >= 0 && down >= 0) {
+				var upRate = Math.round(up / dt), downRate = Math.round(down / dt);
+				document.getElementById('tUp').textContent = aceFmtRate(upRate);
+				document.getElementById('tDown').textContent = aceFmtRate(downRate);
+				if (d.connected) {
+					aceSparkUp.push(upRate); aceSparkDown.push(downRate);
+					if (aceSparkUp.length > SPARK_MAX) aceSparkUp.shift();
+					if (aceSparkDown.length > SPARK_MAX) aceSparkDown.shift();
+				}
 			}
 		}
+		if (!d.connected) { aceSparkUp = []; aceSparkDown = []; }
 	}
-	if (!d.connected) { aceSparkUp = []; aceSparkDown = []; }
 	aceDrawFlow();
 	/* 没数据时数值灰掉、曲线区给一句提示，别让人对着空画布猜 */
-	var hasFlow = d.connected && aceSparkDown.length > 0;
+	var histFlow = ACE_FLOW_RANGE !== 'live' && aceHist && aceHist.range === ACE_FLOW_RANGE
+		&& aceHist.buckets && aceBucketStats(aceHist.buckets).down > 0;
+	var hasFlow = ACE_FLOW_RANGE === 'live'
+		? (d.connected && aceSparkDown.length > 0)
+		: !!histFlow;
 	var fe = document.getElementById('flowEmpty');
-	if (fe) fe.style.display = hasFlow ? 'none' : '';
+	if (fe) {
+		fe.style.display = hasFlow ? 'none' : '';
+		fe.textContent = ACE_FLOW_RANGE === 'live'
+			? '连接后显示实时曲线'
+			: '该区间暂无流量数据（采样启动后逐步累积）';
+	}
 	if (!hasFlow) {
 		document.getElementById('tDown').className = 'v dim';
 		document.getElementById('tUp').className = 'v dim';
-		document.getElementById('tDown').textContent = '—';
-		document.getElementById('tUp').textContent = '—';
+		if (ACE_FLOW_RANGE === 'live') {
+			document.getElementById('tDown').textContent = '—';
+			document.getElementById('tUp').textContent = '—';
+		}
 	} else {
 		document.getElementById('tDown').className = 'v down';
 		document.getElementById('tUp').className = 'v up';
 	}
 	aceLast = d; aceLastT = Date.now();
-	if (d.connected && d.up_total !== undefined) {
-		document.getElementById('tDownTot').textContent = '累计下载 ' + aceFmtSize(d.down_total);
-		document.getElementById('tUpTot').textContent = '累计上传 ' + aceFmtSize(d.up_total);
-	} else {
-		document.getElementById('tDownTot').textContent = '';
-		document.getElementById('tUpTot').textContent = '';
+	if (ACE_FLOW_RANGE === 'live') {
+		if (d.connected && d.up_total !== undefined) {
+			document.getElementById('tDownTot').textContent = '累计下载 ' + aceFmtSize(d.down_total);
+			document.getElementById('tUpTot').textContent = '累计上传 ' + aceFmtSize(d.up_total);
+		} else {
+			document.getElementById('tDownTot').textContent = '';
+			document.getElementById('tUpTot').textContent = '';
+		}
 	}
 
 	/* pending 期间点按钮一律按「取消/断开」走（stop 对未连接也安全） */
@@ -1491,6 +1608,40 @@ document.getElementById('f-region').onchange = function () {
 	aceSaveField('openvpn_region', v);
 	ACE_CUR.region = v;
 };
+
+/* 流量时间范围切换。实时档只用内存曲线；其余档拉 SQLite 聚合结果。 */
+(function () {
+	var tabs = document.getElementById('flowTabs');
+	if (!tabs) return;
+	tabs.addEventListener('click', function (e) {
+		var b = e.target;
+		while (b && b !== tabs && b.getAttribute('data-range') === null) b = b.parentNode;
+		if (!b || b === tabs) return;
+		var r = b.getAttribute('data-range');
+		if (!r || r === ACE_FLOW_RANGE) return;
+		ACE_FLOW_RANGE = r;
+		var all = tabs.querySelectorAll('button');
+		for (var i = 0; i < all.length; i++) {
+			all[i].className = all[i].getAttribute('data-range') === r ? 'on' : '';
+		}
+		if (r === 'live') {
+			aceHist = null;      /* 迟到回包会被 range 检查挡掉 */
+			aceUpdateFlowLabels();
+			aceDrawFlow();
+		} else {
+			aceHist = null;
+			aceUpdateFlowLabels();
+			aceLoadFlowHistory(r);
+		}
+	});
+})();
+/* 历史档 60s 刷新（采样粒度 1 分钟）；实时档不受影响。 */
+setInterval(function () {
+	if (ACE_FLOW_RANGE !== 'live') aceLoadFlowHistory(ACE_FLOW_RANGE, true);
+}, 60000);
+document.addEventListener('visibilitychange', function () {
+	if (!document.hidden && ACE_FLOW_RANGE !== 'live') aceLoadFlowHistory(ACE_FLOW_RANGE, true);
+});
 
 aceFillPickers();
 ringFit();

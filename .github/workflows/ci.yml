@@ -31,3 +31,20 @@ jobs:
           node-version: "20"
       - name: quality-anomaly test
         run: node tests/quality-anomaly.test.js
+      - name: traffic chart test
+        run: node tests/traffic-chart.test.js
+      - name: traffic sample test
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq sqlite3
+          sh tests/traffic-sample.test.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: traffic aggregation test
+        run: |
+          python3 -m pip install --quiet lupa
+          python3 tests/traffic-aggregation.test.py
+      - name: Lua syntax check
+        run: |
+          python3 -m pip install --quiet luaparser
+          python3 -c 'from luaparser import ast; ast.parse(open("files/usr/lib/lua/luci/controller/ace.lua", encoding="utf-8").read()); print("LUA SYNTAX OK")'

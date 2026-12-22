@@ -31,6 +31,7 @@ function index()
 	entry({"admin", "services", "ace", "api", "diagnose"}, call("api_diagnose")).leaf = true
 	entry({"admin", "services", "ace", "api", "probe"}, call("api_probe")).leaf = true
 	entry({"admin", "services", "ace", "api", "quality"}, call("api_quality")).leaf = true
+	entry({"admin", "services", "ace", "api", "traffic"}, call("api_traffic")).leaf = true
 	entry({"admin", "services", "ace", "api", "mem"}, call("api_mem")).leaf = true
 	entry({"admin", "services", "ace", "api", "health"}, call("api_health")).leaf = true
 	entry({"admin", "services", "ace", "api", "action"}, call("api_action")).leaf = true
@@ -682,6 +683,86 @@ function api_probe()
 		bottleneck_ms = worst and worst.tls_ms or 0,
 		bottleneck_site = worst and worst.label or "",
 	})
+end
+
+-- 流量统计（日/周/月/年）：只读 diag.db 的 traffic 表（ace-traffic-sample.sh
+-- 每分钟采一次增量）。先前实时曲线只存在浏览器内存里，刷新页面就没了；
+-- 这里把历史落 SQLite，按桶聚合后一次吐给前端，前端不用再自己算。
+--
+-- 桶按「本地时间」对齐：SQLite 的 localtime 与 Lua 的 os.date 都读系统 TZ，
+-- 两边算出同一个 epoch 桶起点。用整数 epoch 做 key，不用字符串时间格式——
+-- 后者按 %H%M 分组会得到 1440 个分钟桶，而界面只要 144 个十分钟桶，填零全错位。
+local TRAFFIC_DB = "/etc/ace/diag.db"
+local TRAFFIC_RANGES = {
+	day   = { step = 600,   span = 86400,   bucket_sql = "ts - (ts % 600)" },
+	week  = { step = 3600,  span = 604800,  bucket_sql = "ts - (ts % 3600)" },
+	month = { step = 86400, span = 2592000, bucket_sql = "cast(strftime('%s', datetime(ts, 'unixepoch', 'localtime', 'start of day', 'utc')) as integer)" },
+	year  = { step = 0,     span = 31536000, bucket_sql = "cast(strftime('%s', datetime(ts, 'unixepoch', 'localtime', 'start of month', 'utc')) as integer)" },
+}
+
+-- 生成完整桶序列（含没有采样点的空桶，前端直接画不用补洞）。
+-- 返回的是桶起点 epoch 数组，和 SQL 的 bucket_sql 算出的值严格相同。
+local function traffic_buckets(range, now)
+	local cfg = TRAFFIC_RANGES[range]
+	local out, ts = {}, nil
+	if range == "year" then
+		-- 按月：从 11 个月前的月初开始，共 12 点。os.time 会自动归一化 month<1。
+		for i = 11, 0, -1 do
+			local d = os.date("*t", now)
+			d.day, d.hour, d.min, d.sec = 1, 0, 0, 0
+			d.month = d.month - i
+			out[#out + 1] = os.time(d)
+		end
+	else
+		ts = now - cfg.span
+		if range == "month" then
+			local d = os.date("*t", ts)
+			d.hour, d.min, d.sec = 0, 0, 0
+			ts = os.time(d)
+		else
+			ts = ts - (ts % cfg.step)
+		end
+		local n = math.floor(cfg.span / cfg.step) + 1
+		for _ = 1, n do
+			out[#out + 1] = ts
+			ts = ts + cfg.step
+		end
+	end
+	return out
+end
+
+function api_traffic()
+	local range = http.formvalue("range") or "day"
+	if not TRAFFIC_RANGES[range] then range = "day" end
+	local cfg = TRAFFIC_RANGES[range]
+	local now = os.time()
+	local starts = traffic_buckets(range, now)
+	local first = starts[1] or (now - cfg.span)
+
+	local sums = {}
+	if fs.access(TRAFFIC_DB) then
+		-- 多取一个桶的边界数据，避免起点对齐把最左一截切掉。
+		local sql = string.format(
+			"select %s as b, sum(up_delta), sum(down_delta) from traffic " ..
+			"where ts >= %d group by b order by b;",
+			cfg.bucket_sql, first - 2 * math.max(cfg.step, 86400))
+		local raw = sys.exec("sqlite3 -noheader -list '" .. TRAFFIC_DB .. "' \"" .. sql .. "\" 2>/dev/null") or ""
+		for line in raw:gmatch("[^\n]+") do
+			local b, up, down = line:match("^(%d+)%s*|%s*(%d+)%s*|%s*(%d+)")
+			if b and up and down then sums[tonumber(b)] = { tonumber(up), tonumber(down) } end
+		end
+	end
+
+	local buckets, total_up, total_down = {}, 0, 0
+	for _, ts in ipairs(starts) do
+		local v = sums[ts] or { 0, 0 }
+		buckets[#buckets + 1] = { ts = ts, up = v[1], down = v[2] }
+		total_up = total_up + v[1]
+		total_down = total_down + v[2]
+	end
+	http.prepare_content("application/json")
+	http.write_json({ range = range, buckets = buckets, total_up = total_up,
+		total_down = total_down, at = now })
 end
 
 -- 24h 网络质量曲线：只读 diag.db 的 probe 表（diag_collect.sh 每 30 分钟采一次）。

@@ -277,12 +277,27 @@ post_up() {
 	return 1
 }
 
+# ---------------------------------------------------------------- 流量采样定时任务
+# 采样脚本只读 mihomo 控制接口 + 写 diag.db，不碰 TUN/路由/DNS。
+# 幂等追加到 root 的 crontab：用户可能已自定义过 crontabs/root，绝不能覆盖。
+# crond 未启用时这一行安静躺着，不影响插件本体；真机验证会确认它确实在跑。
+traffic_cron_install() {
+	local line='* * * * * /usr/bin/ace-traffic-sample.sh >/dev/null 2>&1'
+	[ -x /usr/bin/ace-traffic-sample.sh ] || return 0
+	mkdir -p /etc/crontabs
+	grep -q 'ace-traffic-sample.sh' /etc/crontabs/root 2>/dev/null && return 0
+	printf '%s\n' "$line" >> /etc/crontabs/root
+	[ -x /etc/init.d/cron ] && /etc/init.d/cron restart >/dev/null 2>&1
+	logger -t ace "已安装流量采样定时任务（每分钟）"
+}
+
 # ---------------------------------------------------------------- 服务主体
 start_service() {
 	take_lock || { logger -t ace "ace: 无法获取锁，启动请求已跳过"; return 1; }
 	# 告诉界面「正在朝 up 走」,api_status 据此显示处理中(隧道还在后台建时尤其有用)
 	echo up > "$ACE_PENDING" 2>/dev/null
 	mkdir -p "$ACE_HOME" /var/log
+	traffic_cron_install
 
 	# 残留兜底：上一次引擎崩溃/断电时 stop 没跑成，dns.bak 还在而 dnsmasq
 	# 上游还指着本服务要用的解析器端口。现在引擎尚未启动，必须先还原，
