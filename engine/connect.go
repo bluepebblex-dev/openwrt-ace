@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -53,6 +54,12 @@ const (
 	// without paying a full handshake for every candidate the user is not
 	// waiting on.
 	connectEarlyStop = 4
+	// fastSeedBudget bounds the MASQUE-H2 "秒连" fast path: the fixed front
+	// doors are dialled in parallel and the first CONNECT-IP handshake wins.
+	// Upstream usque-app connects in ~3s because it hardcodes one edge and
+	// never scans; this budget keeps the no-scan path strictly under that
+	// while a dead/blocked edge still falls back to the full scan quickly.
+	fastSeedBudget = 2500 * time.Millisecond
 	// psiphonTunnelWait bounds how long a Psiphon sidecar gets to reach a
 	// server through a given underlay. A healthy underlay establishes in tens
 	// of seconds; waiting minutes per candidate turns one dead underlay into a
@@ -115,6 +122,70 @@ const (
 	// shot, and every extra rotation costs a core restart plus a 22s warm-up.
 	openvpnSpeedRetries = 1
 )
+
+// fastConnectSeeds are the fixed Cloudflare MASQUE front doors the fast path
+// tries in parallel before paying for a full scan. Upstream usque-app
+// hardcodes 162.159.198.2:443 for HTTP/2; the extra addresses cover a single
+// anycast front door being filtered and the alternate ports this scan has
+// measured answering on the same host.
+var fastConnectSeeds = []string{
+	"162.159.198.2:443",
+	"162.159.198.1:443",
+	"162.159.199.2:443",
+	"162.159.199.1:443",
+	"162.159.198.2:500",
+	"162.159.198.2:4443",
+}
+
+// fastSeedEndpoint dials the fixed MASQUE-H2 front doors in parallel and
+// returns the first one that completes a full CONNECT-IP handshake, giving
+// the connect path a sub-second answer where a full scan costs 8–12 seconds.
+// All seeds failing within budget returns false so the caller falls back to
+// the cached-scan / full-scan path unchanged.
+func fastSeedEndpoint(ctx context.Context, seeds []string, budget time.Duration) (cachedEndpoint, bool) {
+	if len(seeds) == 0 {
+		return cachedEndpoint{}, false
+	}
+	run := mustParseProto(protoMASQUEH2)
+	pctx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	type hit struct {
+		ce  cachedEndpoint
+		rtt time.Duration
+	}
+	hits := make(chan hit, len(seeds))
+	var wg sync.WaitGroup
+	for _, ep := range seeds {
+		wg.Add(1)
+		go func(ep string) {
+			defer wg.Done()
+			tn, err := newTunnel(run)
+			if err != nil {
+				return
+			}
+			defer tn.Close()
+			start := time.Now()
+			if tn.handshake(pctx, ep, budget) {
+				select {
+				case hits <- hit{ce: cachedEndpoint{Endpoint: ep, Working: true}, rtt: time.Since(start)}:
+				default:
+				}
+			}
+		}(ep)
+	}
+	go func() { wg.Wait(); close(hits) }()
+	select {
+	case h, ok := <-hits:
+		if !ok {
+			return cachedEndpoint{}, false
+		}
+		cancel()
+		h.ce.EpPingMS = h.rtt.Milliseconds()
+		return h.ce, true
+	case <-pctx.Done():
+		return cachedEndpoint{}, false
+	}
+}
 
 // slowRelayError marks a relay that passed every data-plane check but measured
 // below the usable-speed floor. The connect loop rotates past it without
@@ -354,8 +425,25 @@ func runConnectInner(ctx context.Context, opts options) error {
 	var results []cachedEndpoint
 	var run protoRun
 	var err error
+	// 秒连快路径（对齐上游 usque-app）：MASQUE-H2 直接并行试几组固定前沿
+	// 地址（上游写死 162.159.198.2:443），首个 complete 的 CONNECT-IP 握手
+	// 就是候选，跳过 8~12 秒的全量扫描+测速。只有没有新鲜缓存时才走；全失败
+	// 或后续数据面验证不过，仍落回原有的缓存/全量扫描路径，语义不变。
+	fastUsed := false
+	if !opts.scanNow && opts.through == "" && opts.pick == "" && opts.proto == protoMASQUEH2 {
+		if _, fresh := cachedScanFor(scanKeyFor(opts), opts.ipv6); !fresh {
+			if ce, ok := fastSeedEndpoint(ctx, fastConnectSeeds, fastSeedBudget); ok {
+				stageMsg(fmt.Sprintf("[%s] 秒连：前沿 %s 握手成功（%dms），跳过全量扫描", label, ce.Endpoint, ce.EpPingMS))
+				results = []cachedEndpoint{ce}
+				run = mustParseProto(opts.proto)
+				fastUsed = true
+			} else {
+				stageMsg(fmt.Sprintf("[%s] 快连前沿未响应，改用端点扫描…", label))
+			}
+		}
+	}
 	staleUsed := false
-	if !opts.scanNow && opts.through == "" && opts.pick == "" {
+	if !fastUsed && !opts.scanNow && opts.through == "" && opts.pick == "" {
 		if _, fresh := cachedScanFor(scanKeyFor(opts), opts.ipv6); !fresh {
 			if cs, ok := staleScanFor(scanKeyFor(opts), opts.ipv6, staleMaxAge); ok {
 				if cands := staleFastCandidates(cs.Results, connectMaxAttempts); len(cands) > 0 {
@@ -368,7 +456,7 @@ func runConnectInner(ctx context.Context, opts options) error {
 			}
 		}
 	}
-	if !staleUsed {
+	if !staleUsed && !fastUsed {
 		// A cold cache means the scan step registers a WARP account and sweeps
 		// the whole endpoint space — minutes, not seconds. Tell the user before
 		// the silence so the click does not look dead.

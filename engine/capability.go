@@ -7,11 +7,13 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"math/big"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -239,6 +241,16 @@ func probeCoreCapabilities(bin, workDir string) (version string, supported map[s
 	if capResult != nil && capBin == bin {
 		return capVer, capResult, nil
 	}
+	// The CLI connect is a fresh process every time, so the in-memory cache
+	// above never survives between connects: without the on-disk copy every
+	// connect re-ran `mihomo -t` once per protocol (7+ probes, ~1s on a
+	// desktop and several seconds on a router SoC) before the core could even
+	// start. Keyed on the binary's path+size+mtime, so a replaced core
+	// re-probes instead of inheriting a stale answer.
+	if v, sup, ok := loadCoreCapabilityCache(bin, workDir); ok {
+		capBin, capVer, capResult = bin, v, sup
+		return capVer, capResult, nil
+	}
 	ver, verr := core.BinaryVersion(bin)
 	supported = map[string]bool{}
 	var firstErr error
@@ -302,5 +314,70 @@ func probeCoreCapabilities(bin, workDir string) (version string, supported map[s
 		firstErr = verr
 	}
 	capBin, capVer, capResult = bin, ver, supported
+	saveCoreCapabilityCache(bin, workDir, ver, supported)
 	return ver, supported, firstErr
+}
+
+// capCacheEntry is the on-disk form of one capability probe round: the exact
+// core binary it describes (path, size, mtime) plus that binary's verdicts.
+type capCacheEntry struct {
+	Bin       string          `json:"bin"`
+	Size      int64           `json:"size"`
+	ModTimeNS int64           `json:"mtime_ns"`
+	Version   string          `json:"version"`
+	Supported map[string]bool `json:"supported"`
+}
+
+func capCachePath(workDir string) string {
+	return filepath.Join(workDir, "core-capabilities.json")
+}
+
+// loadCoreCapabilityCache returns a previously probed result only when it was
+// written for exactly this binary (same path, size and mtime).
+func loadCoreCapabilityCache(bin, workDir string) (string, map[string]bool, bool) {
+	if workDir == "" {
+		return "", nil, false
+	}
+	fi, err := os.Stat(bin)
+	if err != nil {
+		return "", nil, false
+	}
+	raw, err := os.ReadFile(capCachePath(workDir))
+	if err != nil {
+		return "", nil, false
+	}
+	var e capCacheEntry
+	if json.Unmarshal(raw, &e) != nil {
+		return "", nil, false
+	}
+	if e.Bin != bin || e.Size != fi.Size() || e.ModTimeNS != fi.ModTime().UnixNano() || len(e.Supported) == 0 {
+		return "", nil, false
+	}
+	return e.Version, e.Supported, true
+}
+
+// saveCoreCapabilityCache persists a probe round next to the core; failures
+// are silent because the cache is an optimisation, not a requirement.
+func saveCoreCapabilityCache(bin, workDir, version string, supported map[string]bool) {
+	if workDir == "" {
+		return
+	}
+	fi, err := os.Stat(bin)
+	if err != nil {
+		return
+	}
+	raw, err := json.Marshal(capCacheEntry{
+		Bin:       bin,
+		Size:      fi.Size(),
+		ModTimeNS: fi.ModTime().UnixNano(),
+		Version:   version,
+		Supported: supported,
+	})
+	if err != nil {
+		return
+	}
+	if err := os.MkdirAll(workDir, 0o755); err != nil {
+		return
+	}
+	_ = os.WriteFile(capCachePath(workDir), raw, 0o600)
 }

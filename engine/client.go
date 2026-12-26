@@ -1252,8 +1252,9 @@ const probeBudget = 9 * time.Second
 // and its target - dns.google - sits unreachable on some exits, so an over-
 // generous timeout here is dead weight on every single connect: measured on a
 // CN exit, the check burned its full 5s window on every connect before this
-// was cut to 3s and moved beside the throughput download.
-const dnsProbeTimeout = 3 * time.Second
+// was cut to 3s and moved beside the throughput download, and 1.5s is enough
+// for a real resolver answer on a live tunnel while keeping the tail short.
+const dnsProbeTimeout = 1500 * time.Millisecond
 
 // fetchExitProbe queries the live tunnel's exit metadata (IP, colo, country)
 // through the local mixed port, so status reflects the running connection.
@@ -1478,6 +1479,17 @@ func verifyTunnel(ctx context.Context, opts options, logf func(string)) (clientS
 		Proxy: http.ProxyURL(mustParseURL("http://127.0.0.1:" + strconv.Itoa(opts.mixedPort))),
 	}
 	logf("数据面验证：HTTPS 经隧道访问…")
+	// The DNS recheck is a report, not a gate. For MASQUE-H2 it starts beside
+	// the HTTPS probe: both cost one tunnel round-trip, and the HTTPS probe is
+	// the slowest step of the gate, so overlapping them removes the report's
+	// timeout from the connect's critical path entirely. Other transports start
+	// it once the HTTPS probe has warmed the tunnel, so a WG handshake race
+	// cannot turn the report into a false "DNS 不可用" line.
+	dnsCh := make(chan error, 1)
+	dnsEarly := opts.proto == protoMASQUEH2
+	if dnsEarly {
+		go func() { dnsCh <- probeDNSTunnelWith(ctx, tr, dnsProbeTimeout) }()
+	}
 	probe, perr := fetchExitProbeWith(ctx, tr)
 	if perr != nil && ctx.Err() == nil {
 		// The first probe races the WG handshake (whose trigger packet is
@@ -1516,13 +1528,9 @@ func verifyTunnel(ctx context.Context, opts options, logf func(string)) (clientS
 		payloadBytes, payloadTimeout = openvpnSpeedProbeBytes, openvpnSpeedProbeTimeout
 	}
 	logf("数据面验证：吞吐（下载载荷）…")
-	// The DNS recheck is a report, not a gate — and from CN-exit tunnels its
-	// target (dns.google) can sit on its full timeout on every single connect.
-	// Run it beside the throughput download instead of after it: the connect
-	// no longer pays its latency serially, and its verdict still lands in the
-	// log before "连接成功" prints.
-	dnsCh := make(chan error, 1)
-	go func() { dnsCh <- probeDNSTunnelWith(ctx, tr, dnsProbeTimeout) }()
+	if !dnsEarly {
+		go func() { dnsCh <- probeDNSTunnelWith(ctx, tr, dnsProbeTimeout) }()
+	}
 	bps, terr := probeThroughputWith(ctx, tr, payloadBytes, payloadTimeout)
 	if terr != nil {
 		// A timed-out transfer on an OpenVPN exit is usually a slow relay, not
@@ -1626,14 +1634,14 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 }
 
 // verifyPayloadBytes / verifyPayloadTimeout are the throughput floor the connect
-// gate enforces: 64 KiB within 12s ≈ 5.5 KiB/s. Deliberately low — a slow but
+// gate enforces: 16 KiB within 12s ≈ 1.4 KiB/s. Deliberately low — a slow but
 // usable tunnel must pass, while a stalled one (which delivers ~0) must not.
-// 64 KiB (down from 128) still forces a real multi-second transfer through the
-// congestion window, but halves what a slow exit pays for the same guarantee:
-// measured on a CN exit at ~24 KB/s, the old payload made every connect wait
-// ~5s for the download alone.
+// 16 KiB (down from 64, itself down from 128) still forces a real multi-packet
+// transfer through the congestion window — enough to catch a tunnel that
+// answers the HTTPS probe and then stalls — while on a throttled exit it now
+// costs ~0.5s instead of ~2s: that saving lands on every single connect.
 const (
-	verifyPayloadBytes   = 64 * 1024
+	verifyPayloadBytes   = 16 * 1024
 	verifyPayloadTimeout = 12 * time.Second
 )
 
