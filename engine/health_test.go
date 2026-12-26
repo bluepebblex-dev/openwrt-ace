@@ -202,3 +202,31 @@ func TestIdleCoreDoesNotMaskDeadEndpoint(t *testing.T) {
 		t.Fatalf("dead endpoint masked by idle core; did not rotate after %d failures", healthFailLimit)
 	}
 }
+
+// A fast-accepted session starts with no exit geo in state.json. The first
+// healthy guard probe must backfill it once, and a steady session with matching
+// geo must not look like a change (no pointless state writes every tick).
+func TestExitGeoBackfillOnlyOnChange(t *testing.T) {
+	t.Setenv("WARP_CLIENT_HOME", t.TempDir())
+	if err := saveState(clientState{Connected: true, Proto: protoMASQUEH2}); err != nil {
+		t.Fatalf("save state: %v", err)
+	}
+	if exitGeoDiffers(clientState{}, healthResult{OK: false, ExitIP: "1.2.3.4"}) {
+		t.Fatal("failed probe must not count as new geo")
+	}
+	res := healthResult{OK: true, ExitIP: "104.28.1.2", Country: "CN", Colo: "LAX"}
+	if !exitGeoDiffers(clientState{}, res) {
+		t.Fatal("empty state must differ from learned geo")
+	}
+	backfillExitGeo(res, func(string) {})
+	st, err := loadState()
+	if err != nil {
+		t.Fatalf("load state: %v", err)
+	}
+	if st.ExitIP != res.ExitIP || st.Country != res.Country || st.Colo != res.Colo {
+		t.Fatalf("backfill mismatch: got %+v", st)
+	}
+	if exitGeoDiffers(st, res) {
+		t.Fatal("steady state must not differ from same probe result")
+	}
+}

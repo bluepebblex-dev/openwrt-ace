@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
+	"net"
 	"testing"
 	"time"
 )
@@ -43,6 +44,21 @@ func TestFastSeedEndpointRefusesEmpty(t *testing.T) {
 	}
 	if d := time.Since(start); d > time.Second {
 		t.Fatalf("empty seeds took %v", d)
+	}
+}
+
+func TestFastSeedListLeadsWithUpstreamDefault(t *testing.T) {
+	if len(fastConnectSeeds) == 0 {
+		t.Fatal("fast seed list is empty")
+	}
+	if fastConnectSeeds[0] != "162.159.198.2:443" {
+		t.Fatalf("first fast seed = %q, want upstream default 162.159.198.2:443", fastConnectSeeds[0])
+	}
+	for _, ep := range fastConnectSeeds {
+		host, port, err := net.SplitHostPort(ep)
+		if err != nil || net.ParseIP(host) == nil || port == "" {
+			t.Fatalf("fast seed %q is not a valid ip:port", ep)
+		}
 	}
 }
 

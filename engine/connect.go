@@ -425,21 +425,30 @@ func runConnectInner(ctx context.Context, opts options) error {
 	var results []cachedEndpoint
 	var run protoRun
 	var err error
-	// 秒连快路径（对齐上游 usque-app）：MASQUE-H2 直接并行试几组固定前沿
+	// 秒连快路径（对齐上游 usque-app）：MASQUE-H2 先并行试几组固定前沿
 	// 地址（上游写死 162.159.198.2:443），首个 complete 的 CONNECT-IP 握手
-	// 就是候选，跳过 8~12 秒的全量扫描+测速。只有没有新鲜缓存时才走；全失败
-	// 或后续数据面验证不过，仍落回原有的缓存/全量扫描路径，语义不变。
+	// 就是候选，跳过 8~12 秒的全量扫描+测速；即使有新鲜缓存也先试前沿，
+	// 上游同样不查缓存。握手成功的首个候选走「握手即连」（fastAccept）：
+	// 省掉 probe 内核与数据面核验的阻塞等待，立即报 Connected，核验与
+	// 自动换端点交给后台 guard。全失败则落回原有的缓存/全量扫描路径。
 	fastUsed := false
 	if !opts.scanNow && opts.through == "" && opts.pick == "" && opts.proto == protoMASQUEH2 {
-		if _, fresh := cachedScanFor(scanKeyFor(opts), opts.ipv6); !fresh {
-			if ce, ok := fastSeedEndpoint(ctx, fastConnectSeeds, fastSeedBudget); ok {
-				stageMsg(fmt.Sprintf("[%s] 秒连：前沿 %s 握手成功（%dms），跳过全量扫描", label, ce.Endpoint, ce.EpPingMS))
-				results = []cachedEndpoint{ce}
-				run = mustParseProto(opts.proto)
-				fastUsed = true
-			} else {
-				stageMsg(fmt.Sprintf("[%s] 快连前沿未响应，改用端点扫描…", label))
+		if ce, ok := fastSeedEndpoint(ctx, fastConnectSeeds, fastSeedBudget); ok {
+			stageMsg(fmt.Sprintf("[%s] 秒连：前沿 %s 握手成功（%dms），跳过扫描与前置核验（数据面由守护进程后台核验）", label, ce.Endpoint, ce.EpPingMS))
+			results = []cachedEndpoint{ce}
+			run = mustParseProto(opts.proto)
+			fastUsed = true
+			// 新鲜缓存里的工作端点留作结构故障（TUN/内核启动失败）时的备用
+			// 候选，避免一次意外把整次连接拖进 1~2 分钟全量重扫。
+			if cs, fresh := cachedScanFor(scanKeyFor(opts), opts.ipv6); fresh {
+				for _, c := range cs.Results {
+					if c.Working && c.Endpoint != "" && !strings.EqualFold(c.Endpoint, ce.Endpoint) {
+						results = append(results, c)
+					}
+				}
 			}
+		} else if _, fresh := cachedScanFor(scanKeyFor(opts), opts.ipv6); !fresh {
+			stageMsg(fmt.Sprintf("[%s] 快连前沿未响应，改用端点扫描…", label))
 		}
 	}
 	staleUsed := false
@@ -621,7 +630,13 @@ func runConnectInner(ctx context.Context, opts options) error {
 			stageMsg(fmt.Sprintf("[%s] 端点 %s 隧道不通，换下一个…", label, cands[i-1].Endpoint))
 		}
 		stageMsg(fmt.Sprintf("[%s] 连接 %s（第 %d/%d 个）…", label, ce.Endpoint, i+1, len(cands)))
-		state, serr := startAndVerify(ctx, opts, ce, run, bin, cDir, label, nil)
+		attemptOpts := opts
+		// fastAccept 把数据面核验交给后台 guard；关闭了 guard（-no-guard）
+		// 时不能省掉核验，否则无人看守还可能把死隧道报成已连接。
+		if i == 0 && fastUsed && !opts.noGuard {
+			attemptOpts.fastAccept = true
+		}
+		state, serr := startAndVerify(ctx, attemptOpts, ce, run, bin, cDir, label, nil)
 		if serr == nil {
 			if staleUsed {
 				refreshStaleCache(opts, results, ce, failed)
@@ -870,7 +885,7 @@ func runConnectPsiphon(ctx context.Context, opts options) error {
 			// outlives this process and needs exactly one watcher. The guard is
 			// Psiphon-aware: it repairs a Psiphon session by restarting Psiphon,
 			// never by rotating the underlay (see psiphon_health.go).
-			emitStatusAndGuard(state, opts, false, opts.tunMode)
+			emitStatusAndGuard(state, opts, false, opts.tunMode && runtime.GOOS != "linux")
 			return nil
 		}
 		lastErr = serr
@@ -942,7 +957,8 @@ func runConnectOpenVPN(ctx context.Context, opts options) error {
 		return fmt.Errorf("no working endpoint found")
 	}
 	if openvpnFallbackEligible(opts) && noEndpointSpeedMeasured(cands) {
-		stageMsg(fmt.Sprintf("[%s] 基础端点测速均无有效样本（数据面疑似不通），改用 MASQUE-H2 底座重试…", label))
+		// runMasqueFallback 自己会打回退提示，这里不再重复一行（旧日志连续
+		// 两条「改用 MASQUE-H2」读起来像失败两次）。
 		return runMasqueFallback(ctx, opts)
 	}
 	stageMsg(fmt.Sprintf("[%s] 基础端点 %d 个可用", label, len(cands)))
@@ -1067,7 +1083,7 @@ func runConnectOpenVPN(ctx context.Context, opts options) error {
 					stageMsg(fmt.Sprintf("[%s] 注意：所选地区 %s 的节点都没连上，本次已改用 %s",
 						label, opts.openvpnRegion, node.CountryShort))
 				}
-				emitStatusAndGuard(state, opts, false, opts.tunMode)
+				emitStatusAndGuard(state, opts, false, opts.tunMode && runtime.GOOS != "linux")
 				return nil
 			}
 			lastErr = serr
@@ -1467,6 +1483,12 @@ func startAndVerify(ctx context.Context, opts options, ce cachedEndpoint, run pr
 	if err := resolveSubscriptionCarrier(&opts); err != nil {
 		return clientState{}, err
 	}
+	if opts.fastAccept {
+		// 秒连快路径：CONNECT-IP 握手已经成功，不再起 probe 实例跑
+		// verifyTunnel。直接起最终会话（TUN 模式只起一个 TUN 内核），
+		// 立即返回 Connected；数据面核验与自动换端点由后台 guard 承担。
+		return startFastAccepted(ctx, opts, ce, run, bin, cDir, label)
+	}
 	// A TUN session is adopted in two steps, and this is the first: the probe
 	// renderer drops the TUN inbound, so it starts a mixed port ONLY. A
 	// candidate that fails the checks below leaves the LAN untouched - no
@@ -1608,6 +1630,71 @@ func startAndVerify(ctx context.Context, opts options, ce cachedEndpoint, run pr
 		}
 	}
 
+	state := buildConnectedState(opts, ce, run, c, probe)
+	return finalizeConnected(ctx, opts, state, label)
+}
+
+// startFastAccepted 是 MASQUE-H2「秒连」路径的落地：CONNECT-IP 握手已成功，
+// 不再起 probe 实例做数据面验证，直接起最终会话并回报 Connected。TUN 模式
+// 只启动一个带 TUN 入站的内核（省掉 probe 内核的启动/停止），非 TUN 模式
+// 照常起本地混合端口。数据面是否真的通、端点要不要换，由 connect 成功后
+// ensureSessionGuard 拉起的后台 guard（checkDataPlane + repairOnce）负责；
+// guard 核验通过时还会把出口 IP/国家/机房回填进 state.json（界面的出口卡片
+// 靠它显示）。
+func startFastAccepted(ctx context.Context, opts options, ce cachedEndpoint, run protoRun, bin, cDir, label string) (clientState, error) {
+	if opts.tunMode {
+		stageMsg(fmt.Sprintf("[%s] 秒连：握手成功，直接启动 TUN 会话（数据面由守护进程后台核验）…", label))
+		c, err := adoptTun(ctx, opts, ce, run, bin, cDir, label)
+		if err != nil {
+			return clientState{}, err
+		}
+		state := buildConnectedState(opts, ce, run, c, clientState{})
+		return finalizeConnected(ctx, opts, state, label)
+	}
+	stageMsg(fmt.Sprintf("[%s] 秒连：握手成功，直接启动核心（数据面由守护进程后台核验）…", label))
+	configYAML, err := renderClientConfig(opts, ce, run)
+	if err != nil {
+		return clientState{}, err
+	}
+	c, err := core.New(core.Config{
+		BinaryPath:      bin,
+		WorkDir:         cDir,
+		MixedPort:       opts.mixedPort,
+		APIPort:         opts.apiPort,
+		TUN:             false,
+		TieCoreToClient: opts.coreLog != nil,
+		LogWriter:       opts.coreLog,
+	})
+	if err != nil {
+		return clientState{}, err
+	}
+	if c.Running() {
+		return clientState{}, fmt.Errorf("core already running - disconnect first")
+	}
+	if err := c.WriteConfig(configYAML); err != nil {
+		return clientState{}, err
+	}
+	if err := c.Start(); err != nil {
+		return clientState{}, err
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	if err := c.WaitReady(waitCtx); err != nil {
+		_ = c.Stop()
+		var crash *core.CrashError
+		if errors.As(err, &crash) {
+			stageMsg(fmt.Sprintf("[%s] %s", label, crash.Hint()))
+		}
+		return clientState{}, err
+	}
+	state := buildConnectedState(opts, ce, run, c, clientState{})
+	return finalizeConnected(ctx, opts, state, label)
+}
+
+// buildConnectedState 把一次成功会话的持久化字段装进 clientState。probe 在
+// 秒连路径上是零值（没做数据面核验），出口 IP/国家/机房留待后台 guard 核验
+// 成功后回填，其余字段与普通连接完全一致。
+func buildConnectedState(opts options, ce cachedEndpoint, run protoRun, c *core.Core, probe clientState) clientState {
 	// The user-facing protocol: a dialer-proxy chain is WARP-in-WARP or MASQUE
 	// in MASQUE, not the carrier it happens to be rendered as.
 	protoName := run.name
@@ -1680,7 +1767,12 @@ func startAndVerify(ctx context.Context, opts options, ce cachedEndpoint, run pr
 	if probe.NodeCity != "" {
 		state.NodeCity = probe.NodeCity
 	}
+	return state
+}
 
+// finalizeConnected 在数据面通过（或秒连路径握手成功）之后把主机指向刚起来
+// 的隧道：设置系统代理、macOS 接管 DNS。任何一条失败路径都不会走到这里。
+func finalizeConnected(ctx context.Context, opts options, state clientState, label string) (clientState, error) {
 	// Data plane proven — now, and only now, point the host at the tunnel.
 	// TUN mode leaves the proxy untouched (the tun device routes everything),
 	// and -no-proxy skips the WinINET edit entirely (manual/headless setups
@@ -1697,7 +1789,11 @@ func startAndVerify(ctx context.Context, opts options, ce cachedEndpoint, run pr
 	// while connected) is precisely what users asked us to stop doing. The
 	// proxy edit stays available on Windows, where WinINET capture is the norm.
 	if hostProxyManaged() && !opts.tunMode && !opts.noProxy {
-		stageMsg(fmt.Sprintf("[%s] 数据面验证通过，设置系统代理…", label))
+		if opts.fastAccept {
+			stageMsg(fmt.Sprintf("[%s] 秒连：设置系统代理…", label))
+		} else {
+			stageMsg(fmt.Sprintf("[%s] 数据面验证通过，设置系统代理…", label))
+		}
 		snap, err := core.SetSystemProxy(opts.mixedPort)
 		if err != nil && proxyHelperAllowed() {
 			// Security software on some hosts blocks every non-elevated
@@ -1820,7 +1916,11 @@ func adoptTun(ctx context.Context, opts options, ce cachedEndpoint, run protoRun
 	// One more round-trip through the mixed port. The exit just passed a full
 	// verification, so a failure here means the restart broke something - the
 	// caller retries this same endpoint rather than declaring it bad.
-	if _, perr := fetchExitProbe(ctx, opts.mixedPort); perr != nil {
+	// 秒连路径（fastAccept）握手成功即宣告 Connected，这里不做阻塞探测：
+	// 数据面由后台 guard 核验，不通则自动换端点（repairOnce）。
+	if opts.fastAccept {
+		stageMsg(fmt.Sprintf("[%s] 秒连：跳过接管后数据面验证（守护进程后台核验）", label))
+	} else if _, perr := fetchExitProbe(ctx, opts.mixedPort); perr != nil {
 		if !sleepCtx(ctx, verifyRetryDelay) {
 			_ = c.Stop()
 			teardownTunDevice()
@@ -1845,6 +1945,13 @@ func adoptTun(ctx context.Context, opts options, ce cachedEndpoint, run protoRun
 			_ = c.Stop()
 			teardownTunDevice()
 			return nil, fmt.Errorf("接管层未就绪：init.d 未确认防火墙 zone 与 DNS（90 秒）")
+		}
+		if opts.fastAccept {
+			// 秒连路径：接管层结构（TUN 设备/防火墙 zone/DNS）已就绪，数据面
+			// 交给 guard 每轮 checkDataPlane + lanPlaneProbe/dnsPlaneProbe 判定：
+			// 端点死 → repairOnce 换端点；接管层坏 → 自动 stopRouterService。
+			stageMsg(fmt.Sprintf("[%s] 秒连：接管层已就绪，跳过局域网数据面验证（守护进程后台核验）", label))
+			return c, nil
 		}
 		stageMsg(fmt.Sprintf("[%s] 验证局域网数据面…", label))
 		var lanErr, dnsErr error

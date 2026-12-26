@@ -159,6 +159,12 @@ type options struct {
 	// endpoint itself (as opposed to a -through the user asked for), so the
 	// fresh-scan retry knows it may re-pick it. Never a flag.
 	outerAutoPicked bool
+
+	// fastAccept marks the single MASQUE-H2 fast-path attempt: the CONNECT-IP
+	// handshake already succeeded, so connect reports Connected immediately
+	// and hands data-plane verification to the background health guard instead
+	// of blocking on a slow (possibly rate-limited) link. Never a flag.
+	fastAccept bool
 }
 
 // ipFamily resolves the tunnel's address family. The CLI's -6 has always meant

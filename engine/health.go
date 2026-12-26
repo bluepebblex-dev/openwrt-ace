@@ -189,7 +189,12 @@ func lostHealthOwner(pid int) bool {
 type healthResult struct {
 	OK     bool
 	ExitIP string
-	Err    error
+	// Country/Colo are the exit's own geo from the same probe, used to backfill
+	// a fast-accepted session (connect skipped the blocking verify, so state
+	// started without them).
+	Country string
+	Colo    string
+	Err     error
 }
 
 // healthVerdict is what one data-plane check means for the session: how many
@@ -274,7 +279,58 @@ func checkDataPlane(ctx context.Context, mixedPort int, family string) healthRes
 			return healthResult{Err: fmt.Errorf("IPv6: %w", err)}
 		}
 	}
-	return healthResult{OK: true, ExitIP: probe.ExitIP}
+	return healthResult{OK: true, ExitIP: probe.ExitIP, Country: probe.Country, Colo: probe.Colo}
+}
+
+// exitGeoDiffers reports whether a healthy probe learned an exit field that
+// the persisted state does not carry yet (empty or changed).
+func exitGeoDiffers(st clientState, res healthResult) bool {
+	if !res.OK {
+		return false
+	}
+	if res.ExitIP != "" && st.ExitIP != res.ExitIP {
+		return true
+	}
+	if res.Country != "" && st.Country != res.Country {
+		return true
+	}
+	if res.Colo != "" && st.Colo != res.Colo {
+		return true
+	}
+	return false
+}
+
+// backfillExitGeo writes the exit IP/country/colo learned by a successful
+// guard probe into state.json. The MASQUE-H2 fast path reports Connected on
+// the handshake alone, so its persisted state starts with no exit geo; the
+// first healthy guard tick fills it in without waiting for a reconnect. Only
+// differing fields are written, so a steady session costs no extra disk writes.
+func backfillExitGeo(res healthResult, logf func(string)) {
+	if !res.OK || (res.ExitIP == "" && res.Country == "" && res.Colo == "") {
+		return
+	}
+	changed := false
+	err := mutateState(func(cur *clientState) error {
+		if !cur.Connected {
+			return nil
+		}
+		if res.ExitIP != "" && cur.ExitIP != res.ExitIP {
+			cur.ExitIP = res.ExitIP
+			changed = true
+		}
+		if res.Country != "" && cur.Country != res.Country {
+			cur.Country = res.Country
+			changed = true
+		}
+		if res.Colo != "" && cur.Colo != res.Colo {
+			cur.Colo = res.Colo
+			changed = true
+		}
+		return nil
+	})
+	if err == nil && changed {
+		logf(fmt.Sprintf("出口信息已回填：%s %s/%s", res.ExitIP, res.Country, res.Colo))
+	}
 }
 
 // optionsFromState rebuilds connect options from a persisted session, so a
@@ -955,6 +1011,9 @@ func runHealthGuardCmd(ctx context.Context, opts options) error {
 			if live {
 				psiphonRestarts = 0
 				psiphonUnderlayFails = 0
+				if exitGeoDiffers(st, res) {
+					backfillExitGeo(res, logf)
+				}
 				if verdict.recovered {
 					logf("数据面已恢复")
 				}
