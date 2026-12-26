@@ -287,6 +287,14 @@ func runConnectInner(ctx context.Context, opts options) error {
 	if opts.tunMode && !core.IsElevated() {
 		return fmt.Errorf("TUN 模式需要管理员权限：请以管理员身份重新运行本程序")
 	}
+	// 出口地区/节点过滤（-country / -exclude-country / -node 等）只对 wg/awg
+	// 直连生效：MASQUE 出口由 Cloudflare 统一决定，链式/订阅由承载方挑边，
+	// Psiphon/OpenVPN 各有自己的地区选项，MASQUE-H2 回退也不接受地区偏好。
+	// 其它路径上明确放弃并留下日志，而不是让用户误以为偏好仍在生效。
+	if filtered(opts) && !regionPrefApplies(opts) {
+		stageMsg(fmt.Sprintf("[%s] 出口地区/节点偏好仅对 wg/awg 直连生效，本次连接忽略该偏好", protoLabel(opts.proto)))
+		opts.colos, opts.countries, opts.dropColos, opts.dropCountries = nil, nil, nil, nil
+	}
 	// V2 OpenVPN exit: same two-axis shape as Psiphon (base protocol carries the
 	// exit's dials), but the exit is mihomo's native openvpn outbound instead of
 	// an external SOCKS sidecar, so it has its own node pool and verification.
@@ -477,6 +485,12 @@ func runConnectInner(ctx context.Context, opts options) error {
 		stageMsg(fmt.Sprintf("[%s] 扫描 WARP 端点…", label))
 		results, run, err = runCachedScan(ctx, opts)
 		if err != nil {
+			// 过滤条件下「扫到了工作端点但都不在偏好地区」是一个明确结果，
+			// 不是 UDP 不通：不能悄悄回退到 MASQUE-H2 把用户送去别的地区。
+			var nomatch *regionNoMatchError
+			if errors.As(err, &nomatch) {
+				return err
+			}
 			if allowFallback {
 				return runMasqueFallback(ctx, opts)
 			}
@@ -1596,6 +1610,16 @@ func startAndVerify(ctx context.Context, opts options, ce cachedEndpoint, run pr
 		_ = c.Stop()
 		return clientState{}, fmt.Errorf("数据面验证失败: %w", perr)
 	}
+	// 出口地区偏好：连接时核验实际落点（探测拿到的边缘 colo 国家）。候选的
+	// 扫描 geo 可能过时，实际落点不符就换下一个候选；探测完全拿不到地理
+	// 应答（只剩 IP 回显 / IPv6-only）不算不符，保持连接（上游同一语义）。
+	if regionPrefApplies(opts) {
+		if mismatch, known := regionMismatchResult(opts.countries, probe.NodeISO); known && mismatch {
+			_ = c.Stop()
+			return clientState{}, fmt.Errorf("出口地区不符：期望 %s，实际落点 %s（%s）",
+				regionWantLabel(opts.countries), probe.NodeISO, probe.Colo)
+		}
+	}
 
 	// A relay that passed every data-plane check can still be unusable: the
 	// verification transfer also measured its throughput, and a VPN Gate relay
@@ -1732,6 +1756,9 @@ func buildConnectedState(opts options, ce cachedEndpoint, run protoRun, c *core.
 		DNSLeak:      opts.dnsLeak,
 		DomainDirect: strings.Join(opts.domainDirect, ","),
 		DomainProxy:  strings.Join(opts.domainProxy, ","),
+		// 地区偏好随会话落盘：guard 修复只凭 state 重建会话，丢了它
+		// 一次自动修复就会悄悄连到别的地区。
+		ExitCountries: strings.Join(opts.countries, ","),
 	}
 	state.MeasuredBps = probe.MeasuredBps
 	// The exit descriptor travels in state: health repair rebuilds the session
@@ -1766,6 +1793,9 @@ func buildConnectedState(opts options, ce cachedEndpoint, run protoRun, c *core.
 	}
 	if probe.NodeCity != "" {
 		state.NodeCity = probe.NodeCity
+	}
+	if probe.NodeISO != "" {
+		state.NodeISO = probe.NodeISO
 	}
 	return state
 }

@@ -206,9 +206,11 @@ func runScanCmd(ctx context.Context, opts options) error {
 	if opts.through == "" {
 		if ces := projectCacheEndpoints(ph); len(ces) > 0 {
 			if store, err := cache.Open(cache.Options{TTL: scanTTL}); err == nil {
-				cs := cachedScan{Proto: opts.proto, IPv6: opts.ipv6, At: time.Now(), Results: ces}
+				// 带地区/节点过滤的扫描写进独立的键（见 filterKeySuffix），
+				// 不让筛选后的子集污染不过滤的连接缓存。
+				cs := cachedScan{Proto: scanKeyFor(opts), IPv6: opts.ipv6, At: time.Now(), Results: ces}
 				if raw, err := json.Marshal(cs); err == nil {
-					_ = store.Put(scanCacheKey(opts.proto, opts.ipv6), raw)
+					_ = store.Put(scanCacheKey(scanKeyFor(opts), opts.ipv6), raw)
 					fmt.Fprintln(os.Stderr, errPal.dim(fmt.Sprintf("cached %d working endpoint(s) for later connects", len(ces))))
 				}
 			}

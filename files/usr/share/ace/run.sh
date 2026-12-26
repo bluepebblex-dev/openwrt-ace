@@ -20,6 +20,7 @@ if [ "$core" = "/usr/bin/mihomo" ] && [ -x /etc/ace/core/mihomo ]; then
 fi
 ovpn=$(uci -q get ace.main.openvpn)
 region=$(uci -q get ace.main.openvpn_region)
+country=$(uci -q get ace.main.country)
 ipv6=$(uci -q get ace.main.ipv6)
 # 固定出口端点（ip:port，uci 手工指定或由脚本写入）。非空时强制走它，
 # 否则引擎自动挑最优。
@@ -61,6 +62,12 @@ set -- connect -hold -proto "$proto" \
 
 [ "$ovpn" = "1" ] && set -- "$@" -openvpn
 [ -n "$region" ] && [ "$ovpn" = "1" ] && set -- "$@" -openvpn-region "$region"
+# WARP 出口地区偏好只接受两位 ISO 字母，uci 被手工改坏时直接忽略，
+# 不把任意字符串喂给命令行（与 pick 同一防线）。
+country=$(printf '%s' "$country" | tr 'a-z' 'A-Z')
+case "$country" in
+	[A-Z][A-Z]) set -- "$@" -country "$country" ;;
+esac
 [ "$ipv6" = "1" ] && set -- "$@" -6
 # pick 只认 ip:port 形态，防 uci 被手工改坏后把任意字符串喂给命令行
 case "$pick" in

@@ -95,7 +95,7 @@ local function read_state()
 		proto = "proto", mixed_port = "mixed_port", core_pid = "core_pid",
 		latency_ms = "latency_ms", started_at = "started_at", tun = "tun",
 		family = "family", openvpn_mode = "openvpn_mode",
-		openvpn_region = "openvpn_region",
+		openvpn_region = "openvpn_region", exit_countries = "exit_countries",
 	}
 	for key in pairs(map) do
 		local v = raw:match('"' .. key .. '"%s*:%s*"([^"]*)"')
@@ -460,6 +460,7 @@ function api_status()
 		started_at = st.started_at or "",
 		openvpn = st.openvpn_mode and true or false,
 		openvpn_region = st.openvpn_region or "",
+		exit_countries = st.exit_countries or "",
 		core_pid = st.core_pid or 0,
 	}
 
@@ -1084,6 +1085,7 @@ end
 -- UCI 配置。」。这里由服务端（uhttpd 以 root 运行）直接读写 uci，绕开这层。
 local SETTING_KEYS = {
 	tun = "flag", proto = "proto", openvpn = "flag", openvpn_region = "region",
+	country = "region",
 	ipv6 = "flag", dns_takeover = "flag", dns_leak = "flag",
 	lan_watchdog = "flag", watchdog_action = "waction", mixed_port = "port",
 	api_port = "port", core = "core", enabled = "flag",

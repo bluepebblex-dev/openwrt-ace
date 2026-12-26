@@ -194,6 +194,10 @@ type healthResult struct {
 	// started without them).
 	Country string
 	Colo    string
+	// NodeISO is the edge colo's ISO alpha-2 from the same probe, matched
+	// against a session's persisted exit-region preference (empty = probe gave
+	// no geo, which is not a mismatch).
+	NodeISO string
 	Err     error
 }
 
@@ -279,7 +283,7 @@ func checkDataPlane(ctx context.Context, mixedPort int, family string) healthRes
 			return healthResult{Err: fmt.Errorf("IPv6: %w", err)}
 		}
 	}
-	return healthResult{OK: true, ExitIP: probe.ExitIP, Country: probe.Country, Colo: probe.Colo}
+	return healthResult{OK: true, ExitIP: probe.ExitIP, Country: probe.Country, Colo: probe.Colo, NodeISO: probe.NodeISO}
 }
 
 // exitGeoDiffers reports whether a healthy probe learned an exit field that
@@ -387,6 +391,9 @@ func optionsFromState(st clientState) options {
 	// A Psiphon session re-launches its exit with the same region it was
 	// started with, so a repair never swaps the user's chosen country.
 	opts.psiphonRegion = st.PsiphonRegion
+	// WARP 出口地区偏好同理：修复必须留在用户选的地区里，不能悄悄连回
+	// 「默认最快」的其它国家。
+	opts.countries = splitStoredList(st.ExitCountries)
 	// A subscription-carried session must come back on the same carrier: a
 	// repair that forgot it would dial WARP straight from this host, changing
 	// the exit the user deliberately chose.
@@ -930,6 +937,12 @@ func runHealthGuardCmd(ctx context.Context, opts options) error {
 		psiphonRestarts      int
 		psiphonUnderlayFails int
 	)
+	// 出口地区偏好（-country）：实际落点与偏好不符时最多换 regionRotateLimit
+	// 次端点；到上限后保持连接并告警（上游语义：地区核验不成也不踢下线）。
+	var (
+		regionRotations int
+		regionGaveUp    bool
+	)
 	for {
 		select {
 		case <-ctx.Done():
@@ -1013,6 +1026,33 @@ func runHealthGuardCmd(ctx context.Context, opts options) error {
 				psiphonUnderlayFails = 0
 				if exitGeoDiffers(st, res) {
 					backfillExitGeo(res, logf)
+				}
+				// 出口地区偏好：探测到的实际落点与偏好不符 → 换端点重试；
+				// 到次数上限或没得换就保持当前连接，只告警。
+				if stateRegionMismatch(st, res.NodeISO) {
+					switch {
+					case regionGaveUp:
+						// 已放弃轮换，保持连接，不重复刷屏
+					case regionRotations >= regionRotateLimit:
+						regionGaveUp = true
+						logf(fmt.Sprintf("出口地区仍不符：期望 %s，实际 %s，已换端点 %d 次，保持当前连接",
+							regionWantLabel(splitStoredList(st.ExitCountries)), res.NodeISO, regionRotations))
+					default:
+						regionRotations++
+						logf(fmt.Sprintf("出口地区不符：期望 %s，实际 %s（%s），换端点重试（第 %d/%d 次）…",
+							regionWantLabel(splitStoredList(st.ExitCountries)), res.NodeISO, res.Colo, regionRotations, regionRotateLimit))
+						regionOpts := optionsFromState(st)
+						regionOpts.mixedPort = st.MixedPort
+						regionOpts.apiPort = st.APIPort
+						// 当前端点本身能通，只是地区不对：不标死、只跳过它
+						regionTried := map[string]bool{st.Endpoint: true}
+						if _, ok := repairOnce(ctx, regionOpts, "", regionTried, logf); ok {
+							fails = 0
+							continue
+						}
+						regionGaveUp = true
+						logf("没有其他符合地区偏好的端点可换，保持当前连接")
+					}
 				}
 				if verdict.recovered {
 					logf("数据面已恢复")

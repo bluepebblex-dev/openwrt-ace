@@ -13,6 +13,11 @@ config ace 'main'
 	option openvpn '0'
 	option openvpn_region ''
 
+	# WARP 出口地区偏好（ISO alpha-2，如 US / JP；空 = 自动最快）。
+	# 只对 wg/awg 直连生效：扫描只保留落在该地区边缘节点的端点，连接后
+	# 再核验实际落点，不符自动换端点（最多 3 次），换不到保持连接。
+	option country ''
+
 	# 出口端点（ip:port）。空 = 引擎自动挑最优
 	option pick ''
 

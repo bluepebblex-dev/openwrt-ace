@@ -107,8 +107,12 @@ type bridgeConnectOpts struct {
 	OpenVPN       bool   `json:"openvpn"`
 	OpenVPNRegion string `json:"openvpn_region"`
 	OpenVPNNode   string `json:"openvpn_node"`
-	OuterProto    string `json:"outer_proto"`
-	InnerProto    string `json:"inner_proto"`
+	// Country is the WARP exit-region preference (ISO alpha-2 list, comma
+	// separated, "" = auto). Only plain wg/awg connects honor it; every other
+	// path ignores it with a log line.
+	Country    string `json:"country"`
+	OuterProto string `json:"outer_proto"`
+	InnerProto string `json:"inner_proto"`
 	// Subscription carrier ("订阅前置"): SubURL is the Clash subscription link,
 	// SubNode the pinned node name ("" = fastest), SubCarrier the on/off switch.
 	SubURL     string `json:"sub_url"`
@@ -156,6 +160,7 @@ func buildConnectOptions(b bridgeConnectOpts) options {
 	o.psiphonRegion = b.PsiphonRegion
 	o.openvpnRegion = b.OpenVPNRegion
 	o.openvpnNodePin = b.OpenVPNNode
+	o.countries = splitCountryList(b.Country)
 	if b.OuterProto != "" {
 		o.outerProto = b.OuterProto
 	}
@@ -182,6 +187,21 @@ func parseList(s string) []string {
 	return strings.FieldsFunc(s, func(r rune) bool {
 		return r == ',' || r == ';' || r == '\n' || r == '\r' || r == ' ' || r == '\t'
 	})
+}
+
+// splitCountryList parses a comma list of ISO alpha-2 codes and drops anything
+// that is not two ASCII letters — the bridge is fed by the GUI, not a shell,
+// but a malformed preference must not turn into a filter that matches nothing.
+func splitCountryList(s string) []string {
+	var out []string
+	for _, c := range parseList(s) {
+		cc := strings.ToUpper(c)
+		if len(cc) != 2 || cc[0] < 'A' || cc[0] > 'Z' || cc[1] < 'A' || cc[1] > 'Z' {
+			continue
+		}
+		out = append(out, cc)
+	}
+	return out
 }
 
 // bridgeSession owns the in-flight connect and processes commands.
@@ -687,6 +707,7 @@ func scanLines(r io.Reader, fn func(bridgeMsg) bool) {
 //     022 the node is 0755 and the desktop user cannot connect to a Unix
 //     socket without write permission, so 0666 is retained ONLY for this
 //     legacy path. Prefer the launchd path on macOS.
+//
 // Returns the listener and a cleanup func (idempotent, safe to defer).
 func openBridgeListener(sock string, launchdFD int) (net.Listener, func(), error) {
 	if launchdFD >= 0 {

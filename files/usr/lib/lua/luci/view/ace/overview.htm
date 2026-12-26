@@ -3,6 +3,7 @@
 <% local cur_proto = uci:get("ace", "main", "proto") or "awg" %>
 <% local cur_ovpn = uci:get("ace", "main", "openvpn") or "0" %>
 <% local cur_region = uci:get("ace", "main", "openvpn_region") or "" %>
+<% local cur_country = (uci:get("ace", "main", "country") or ""):upper() %>
 
 <style type="text/css">
 	.ace-wrap { max-width: 860px; margin: 0 auto; }
@@ -419,6 +420,12 @@
 				<select id="f-region"></select>
 			</span>
 		</label>
+		<label class="ace-prow" id="countryPicker" style="display:none">
+			<span class="lbl">WARP 出口地区<span class="cap">仅 wg / awg 直连生效 · 落点不符自动换端点</span></span>
+			<span class="ctl">
+				<select id="f-country"></select>
+			</span>
+		</label>
 	</div>
 
 	<div class="ace-warn" id="coreWarn" style="display:none">
@@ -598,6 +605,30 @@ var ACE_COUNTRIES = [
 	['ID', '🇮🇩 印尼'], ['VN', '🇻🇳 越南'], ['AU', '🇦🇺 澳大利亚'],
 	['BR', '🇧🇷 巴西'], ['ZA', '🇿🇦 南非'], ['AE', '🇦🇪 阿联酋']
 ];
+
+/* WARP 出口地区（仅 wg/awg 直连）：只列 Cloudflare 有边缘节点的常用地区，
+   实际能否落到该地区由扫描到的端点决定，连接后引擎会核验实际落点。 */
+var ACE_WARP_COUNTRIES = ['', 'US', 'GB', 'CA', 'DE', 'FR', 'NL', 'SE', 'FI', 'CH',
+	'IT', 'ES', 'PL', 'JP', 'KR', 'SG', 'IN', 'AU', 'BR', 'AE', 'HK', 'TW'];
+(function () {
+	var sel = document.getElementById('f-country');
+	if (!sel) return;
+	for (var i = 0; i < ACE_WARP_COUNTRIES.length; i++) {
+		var code = ACE_WARP_COUNTRIES[i];
+		var label = '自动（最快）';
+		if (code) {
+			label = code;
+			for (var j = 0; j < ACE_COUNTRIES.length; j++) {
+				if (ACE_COUNTRIES[j][0] === code) { label = ACE_COUNTRIES[j][1]; break; }
+			}
+		}
+		var o = document.createElement('option');
+		o.value = code;
+		o.textContent = label;
+		sel.appendChild(o);
+	}
+	sel.value = '<%=cur_country%>';
+})();
 
 /* 出口下拉：序号 · 国旗+国家 · 该国最快延迟 · 🏠（有家宽节点）。
    stats 由 status API 顺带送来；只在内容变化时重绘，免得 2.5s 一次的
@@ -1260,7 +1291,8 @@ function aceRender(d) {
 		var ep = d.endpoint || '（端点未知）';
 		var protoName = d.proto || '—';
 		chainEl.textContent = 'WARP ' + protoName + ' · ' + ep
-			+ (d.openvpn ? '  →  VPN Gate ' + (d.openvpn_region || '自动') : '');
+			+ (d.openvpn ? '  →  VPN Gate ' + (d.openvpn_region || '自动') : '')
+			+ (!d.openvpn && d.exit_countries ? ' · 出口地区 ' + d.exit_countries : '');
 		hintEl.textContent = d.openvpn
 			? '双层链路：WARP 承载 → VPN Gate 出口，慢属正常'
 			: '单层链路：WARP 直出';
@@ -1757,7 +1789,7 @@ function aceSaveField(key, val) {
 	x.send(body);
 }
 
-var ACE_CUR = { proto: '<%=cur_proto%>', region: '<%=cur_region%>', ovpn: '<%=cur_ovpn%>' };
+var ACE_CUR = { proto: '<%=cur_proto%>', region: '<%=cur_region%>', ovpn: '<%=cur_ovpn%>', country: '<%=cur_country%>' };
 function aceFillPickers() {
 	document.getElementById('f-proto').value = ACE_CUR.proto;
 	var sel = document.getElementById('f-region');
@@ -1769,15 +1801,36 @@ function aceFillPickers() {
 	}
 	sel.value = v;
 	document.getElementById('exitPicker').style.display = ACE_CUR.ovpn === '1' ? '' : 'none';
+	var csel = document.getElementById('f-country');
+	var cp = document.getElementById('countryPicker');
+	if (csel && cp) {
+		var cv = (ACE_CUR.country || '').toUpperCase();
+		if (cv && !csel.querySelector('option[value="' + cv + '"]')) {
+			var co = document.createElement('option');
+			co.value = cv; co.textContent = cv;
+			csel.appendChild(co);
+		}
+		csel.value = cv;
+		/* 与引擎同一规则：地区偏好只对 wg/awg 直连生效，开着 OpenVPN 出口
+		   时同样不适用，不显示一个点了没用的下拉。 */
+		cp.style.display = (ACE_CUR.ovpn !== '1' && (ACE_CUR.proto === 'wg' || ACE_CUR.proto === 'awg')) ? '' : 'none';
+	}
 }
 document.getElementById('f-proto').onchange = function () {
 	aceSaveField('proto', this.value);
 	ACE_CUR.proto = this.value;
+	aceFillPickers();
 };
 document.getElementById('f-region').onchange = function () {
 	var v = (this.value || '').toUpperCase();
 	aceSaveField('openvpn_region', v);
 	ACE_CUR.region = v;
+};
+var fc = document.getElementById('f-country');
+if (fc) fc.onchange = function () {
+	var v = (this.value || '').toUpperCase();
+	aceSaveField('country', v);
+	ACE_CUR.country = v;
 };
 
 /* 流量时间范围切换。实时档只用内存曲线；其余档拉 SQLite 聚合结果。 */

@@ -112,14 +112,23 @@ func statePath() (string, error) {
 // clientState is persisted between invocations so status can report the active
 // endpoint and the disconnect can restore the exact prior system-proxy state.
 type clientState struct {
-	Proto     string `json:"proto"`
-	Endpoint  string `json:"endpoint"`
-	ExitIP    string `json:"exit_ip,omitempty"`
-	Country   string `json:"country,omitempty"`
-	Colo      string `json:"colo,omitempty"`
-	NodeCity  string `json:"node_city,omitempty"`
-	LatencyMS int64  `json:"latency_ms,omitempty"`
-	TunLatMS  int64  `json:"tun_latency_ms,omitempty"`
+	Proto    string `json:"proto"`
+	Endpoint string `json:"endpoint"`
+	ExitIP   string `json:"exit_ip,omitempty"`
+	Country  string `json:"country,omitempty"`
+	Colo     string `json:"colo,omitempty"`
+	NodeCity string `json:"node_city,omitempty"`
+	// NodeISO is the edge colo's ISO alpha-2 (what a WARP exit-region
+	// preference is matched against). Only the in-memory probe carries it;
+	// ExitCountries on the state records what the user asked for.
+	NodeISO string `json:"node_iso,omitempty"`
+	// ExitCountries is the WARP exit-region preference the session was
+	// started with (comma-separated ISO codes, empty = no preference). A
+	// guard repair rebuilds the session from state alone, and a repair that
+	// forgot the preference would silently reconnect to another country.
+	ExitCountries string `json:"exit_countries,omitempty"`
+	LatencyMS     int64  `json:"latency_ms,omitempty"`
+	TunLatMS      int64  `json:"tun_latency_ms,omitempty"`
 	// Measured flags keep "never sampled" distinct from a measured zero.
 	// Old clients ignore the new keys; old state files still load because the
 	// flags default to false and are derived from the legacy numeric fields.
@@ -384,10 +393,42 @@ func scanCacheKey(proto string, ipv6 bool) string {
 // the plain cache (and a plain connect then dial endpoints it never measured
 // the way it uses them).
 func scanKeyFor(opts options) string {
+	base := opts.proto
 	if opts.through != "" {
-		return protoWWarp
+		base = protoWWarp
 	}
-	return opts.proto
+	return base + filterKeySuffix(opts)
+}
+
+// filterKeySuffix 把地区/节点过滤编码进扫描缓存身份（对齐上游 usque-app
+// 的出口地区语义：先按偏好筛出候选，再连接）。带过滤的扫描只留下符合条件
+// 的端点；如果和不过滤的扫描共用同一个键，两边会互相污染——不过滤的连接
+// 只能看到一个子集，换一个国家偏好又命中旧的过滤结果。无过滤时返回空串，
+// 键与历史完全一致。
+func filterKeySuffix(opts options) string {
+	if !filtered(opts) {
+		return ""
+	}
+	var parts []string
+	add := func(tag string, vals []string) {
+		if len(vals) == 0 {
+			return
+		}
+		up := make([]string, len(vals))
+		for i, v := range vals {
+			up[i] = strings.ToUpper(strings.TrimSpace(v))
+		}
+		sort.Strings(up)
+		parts = append(parts, tag+strings.Join(up, ","))
+	}
+	add("n=", opts.colos)
+	add("c=", opts.countries)
+	add("xn=", opts.dropColos)
+	add("xc=", opts.dropCountries)
+	if len(parts) == 0 {
+		return ""
+	}
+	return "-" + strings.Join(parts, "_")
 }
 
 // runCachedScan returns endpoints from a fresh cache, or scans and caches them.
@@ -409,7 +450,7 @@ func runCachedScan(ctx context.Context, opts options) ([]cachedEndpoint, protoRu
 						protoLabel(opts.proto), len(cs.Results), cs.At.Format("01-02 15:04")))
 					return cs.Results, mustParseProto(opts.innerProto), nil
 				}
-				if cs.Proto == opts.proto {
+				if cs.Proto == scanKeyFor(opts) {
 					stageMsg(fmt.Sprintf("[%s] 使用缓存端点（%d 个，扫描于 %s）",
 						protoLabel(opts.proto), len(cs.Results), cs.At.Format("01-02 15:04")))
 					return cs.Results, mustParseProto(opts.proto), nil
@@ -477,7 +518,14 @@ func doScan(ctx context.Context, opts options) ([]cachedEndpoint, protoRun, erro
 		return nil, run, err
 	}
 	if filtered(opts) {
+		before := len(workingSorted(ph.results))
 		ph = applyFilters(ph, opts)
+		// 扫到了可用端点、却被地区/节点偏好全部筛掉：这是一个明确结果，
+		// 交给 connect 报给用户，而不是当成「没有可用端点」去回退/重扫。
+		if before > 0 && len(workingSorted(ph.results)) == 0 &&
+			len(opts.colos)+len(opts.countries)+len(opts.dropColos)+len(opts.dropCountries) > 0 {
+			return nil, run, &regionNoMatchError{working: before, desc: regionFilterLabel(opts)}
+		}
 	}
 
 	// P2 带宽择优：扫描本身只量 loss/ping，对队首几个候选各拉一小段数据
@@ -1334,6 +1382,7 @@ func fetchExitProbeWith(ctx context.Context, tr *http.Transport) (clientState, e
 		m := parseMeta(raw)
 		if m.colo != "" {
 			out.Country, out.Colo, out.NodeCity = m.loc, m.colo, m.coloCity
+			out.NodeISO = m.coloISO
 		}
 		if m.ip != "" {
 			// Cloudflare's meta body carries clientIp, so the primary source
