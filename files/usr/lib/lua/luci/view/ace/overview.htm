@@ -1716,6 +1716,9 @@ function aceToggle() {
 	x.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
 	x.onloadend = function () {
 		aceBusy = false;
+		/* 403 = 页面里的 CSRF token 已过期（升级后 rpcd reload / 会话重建）；
+		   旧页面拿不到新 token，点按钮只会静默失败。重载一次页面拿新页。 */
+		if (x.status === 403) { location.reload(); return; }
 		acePoll();
 		setTimeout(aceLoadLog, 600);
 	};
@@ -1736,6 +1739,7 @@ function aceSaveField(key, val) {
 	x.open('POST', ACE_SAVE, true);
 	x.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
 	x.onload = function () {
+		if (x.status === 403) { location.reload(); return; }
 		if (x.status === 200) {
 			aceToast(needRestart ? '已保存，正在重建隧道…' : '已保存，下次连接生效');
 		} else {

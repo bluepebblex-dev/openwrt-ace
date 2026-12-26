@@ -1003,6 +1003,22 @@ function api_action()
 		return
 	end
 
+	-- 已连接 / 正在连接时再点「连接」直接返回，不推倒重来：init.d 的
+	-- start_service 会先 kill guard/connect、disconnect、kill core 再整条重建
+	-- （慢网下 2 分钟级）。旧标签页、连续点击或状态未及时刷新都会误触发，
+	-- 用户看到的就是「点连接没反应然后一直未连接」。保持现状，前端下一轮
+	-- api/status 会拿到真实状态；真要重建请用 restart 或先断开。
+	if action == "start" then
+		local st = read_state() or {}
+		local up = st.connected and pid_alive(st.core_pid)
+		local pending = fs.readfile("/var/run/ace.pending") or ""
+		if up or pending:match("^%s*up") then
+			http.prepare_content("application/json")
+			http.write_json({ ok = true, action = action, noop = true })
+			return
+		end
+	end
+
 	-- 连接/断开都是秒级动作，同步跑完再回话，前端不用猜
 	sys.call("/etc/init.d/ace " .. action .. " >/dev/null 2>&1")
 	http.prepare_content("application/json")
