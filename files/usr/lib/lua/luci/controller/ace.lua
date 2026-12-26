@@ -439,19 +439,16 @@ function api_status()
 	end
 	-- 服务已经不在了（被 stop、或 start 中途失败/被并发 restart 杀掉）却还留着
 	-- pending=up：界面永远停在「正在连接」，而且 action=start 会把它当 noop。
-	-- running/tun_up/svc 任一为真说明还在朝目标走；connect 进程活着也算（扫描
-	-- 阶段进程在但引擎还没写 state.json）。都不成立 = 残留，清掉让界面回落。
-	local connecting = false
-	if pending == "up" then
-		connecting = (sys.exec("pgrep -f '[a]ce-engine connect' 2>/dev/null") or "") ~= ""
-	end
+	-- running/tun_up/ubus 里有 ace 实例，任一为真说明还在朝目标走；都不成立 =
+	-- 残留，清掉让界面回落。（不拿「有 connect 进程」当判据：命令行里恰好带
+	-- 这串字符的无关 shell 也会被 pgrep -f 命中，反而把残留留成死锁。）
 	if pending == "down" and (not running and not tun_up) then
 		fs.remove(pf)
 		pending = ""
 	elseif pending == "up" and running then
 		fs.remove(pf)
 		pending = ""
-	elseif pending == "up" and not (tun_up or svc or connecting) then
+	elseif pending == "up" and not (tun_up or svc) then
 		fs.remove(pf)
 		pending = ""
 	end
@@ -1026,11 +1023,10 @@ function api_action()
 		local pending = fs.readfile("/var/run/ace.pending") or ""
 		-- pending=up 不等于「真的有人在连」：stop 或并发 restart 中途失败会留下
 		-- 残留标记，此时若照旧 noop，用户点「连接」永远没反应（2026-12-26 19:00
-		-- 真机事故）。必须服务实例/connect 进程确实在，才算正在连接。
+		-- 真机事故）。必须 ubus 里真的有 ace 实例才算正在连接。
 		local p_up = pending:match("^%s*up") ~= nil
 		local attached = p_up and (
 			(sys.exec("ubus call service list '{\"name\":\"ace\"}' 2>/dev/null") or ""):find('"ace"', 1, true) ~= nil
-			or (sys.exec("pgrep -f '[a]ce-engine connect' 2>/dev/null") or "") ~= ""
 		)
 		if up or attached then
 			http.prepare_content("application/json")
