@@ -457,6 +457,10 @@ stop_service() {
 	dns_panic_restore
 	fw_zone_del
 	rm -f "$WATCH_FLAG" "$ACE_READY"
+	# pending 标记必须在停完后清掉：它只在「up 且已连上」时才由界面清除，
+	# 残留 up 会让界面永远显示「正在连接」（2026-12-26 19:00 真机事故：
+	# wg 扫描中途被 stop，pending 留在 up，之后点连接被当成已在连接直接返回）。
+	rm -f "$ACE_PENDING" 2>/dev/null
 	drop_lock
 	logger -t ace "服务已停止"
 }

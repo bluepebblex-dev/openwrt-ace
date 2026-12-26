@@ -437,10 +437,21 @@ function api_status()
 			pending = ""
 		end
 	end
+	-- 服务已经不在了（被 stop、或 start 中途失败/被并发 restart 杀掉）却还留着
+	-- pending=up：界面永远停在「正在连接」，而且 action=start 会把它当 noop。
+	-- running/tun_up/svc 任一为真说明还在朝目标走；connect 进程活着也算（扫描
+	-- 阶段进程在但引擎还没写 state.json）。都不成立 = 残留，清掉让界面回落。
+	local connecting = false
+	if pending == "up" then
+		connecting = (sys.exec("pgrep -f '[a]ce-engine connect' 2>/dev/null") or "") ~= ""
+	end
 	if pending == "down" and (not running and not tun_up) then
 		fs.remove(pf)
 		pending = ""
 	elseif pending == "up" and running then
+		fs.remove(pf)
+		pending = ""
+	elseif pending == "up" and not (tun_up or svc or connecting) then
 		fs.remove(pf)
 		pending = ""
 	end
@@ -1013,10 +1024,21 @@ function api_action()
 		local st = read_state() or {}
 		local up = st.connected and pid_alive(st.core_pid)
 		local pending = fs.readfile("/var/run/ace.pending") or ""
-		if up or pending:match("^%s*up") then
+		-- pending=up 不等于「真的有人在连」：stop 或并发 restart 中途失败会留下
+		-- 残留标记，此时若照旧 noop，用户点「连接」永远没反应（2026-12-26 19:00
+		-- 真机事故）。必须服务实例/connect 进程确实在，才算正在连接。
+		local p_up = pending:match("^%s*up") ~= nil
+		local attached = p_up and (
+			(sys.exec("ubus call service list '{\"name\":\"ace\"}' 2>/dev/null") or ""):find('"ace"', 1, true) ~= nil
+			or (sys.exec("pgrep -f '[a]ce-engine connect' 2>/dev/null") or "") ~= ""
+		)
+		if up or attached then
 			http.prepare_content("application/json")
 			http.write_json({ ok = true, action = action, noop = true })
 			return
+		end
+		if p_up then
+			fs.remove("/var/run/ace.pending")
 		end
 	end
 
@@ -1192,8 +1214,22 @@ function api_save()
 	-- 重启放后台：隧道重建要十几秒，同步等会把 HTTP 请求挂住。
 	-- restart=0 时只落盘不重启（首页协议快切在服务未运行时用：引擎没在跑，
 	-- restart 会把一个故意停掉的服务拉起来）。
+	--
+	-- 合并窗口：连续改两项设置（如先切协议再选地区）各起一个 sleep 1 的
+	-- restart，两个 stop/start 会交错——一个 start 的 connect 刚起就被另一个
+	-- restart 的 stop 杀掉，最后停在 inactive 还留着 pending=up（2026-12-26
+	-- 19:00 真机事故）。改成单个 worker：保存只打 need 标记，worker 走完一轮
+	-- 再看标记决定要不要补一轮；每轮 restart 读到的都是最新 uci。
 	if http.formvalue("restart") ~= "0" then
-		sys.call("(sleep 1; /etc/init.d/ace restart) >/dev/null 2>&1 &")
+		sys.call([[need=/var/run/ace-restart.need; pidf=/var/run/ace-restart.pid; touch "$need"
+if ! kill -0 "$(cat "$pidf" 2>/dev/null)" 2>/dev/null; then
+	( while [ -f "$need" ]; do
+		rm -f "$need"; sleep 1
+		/etc/init.d/ace restart >/dev/null 2>&1
+	done
+	rm -f "$pidf" ) >/dev/null 2>&1 &
+	echo $! > "$pidf"
+fi]])
 	end
 	http.prepare_content("application/json")
 	http.write_json({ ok = true, saved = pending_vals })
