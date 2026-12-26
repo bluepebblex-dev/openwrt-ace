@@ -607,3 +607,40 @@ func TestWarmupFastFail(t *testing.T) {
 		t.Fatal("third instant failure must abort")
 	}
 }
+
+func TestOpenVPNFallbackEligible(t *testing.T) {
+	ok := options{proto: protoWG, openvpnMode: true}
+	if !openvpnFallbackEligible(ok) {
+		t.Fatal("plain wg OpenVPN connect must be eligible for the H2 underlay")
+	}
+	if !openvpnFallbackEligible(options{proto: protoAWG, openvpnMode: true}) {
+		t.Fatal("awg OpenVPN connect must be eligible too")
+	}
+	cases := []struct {
+		name string
+		opts options
+	}{
+		{"already tried fallback", options{proto: protoWG, openvpnMode: true, triedFallback: true}},
+		{"pinned endpoint", options{proto: protoWG, openvpnMode: true, pick: "1.2.3.4:2408"}},
+		{"nested chain", options{proto: protoWG, openvpnMode: true, through: "1.2.3.4:2408"}},
+		{"already masque-h2", options{proto: protoMASQUEH2, openvpnMode: true}},
+		{"already masque-h3", options{proto: protoMASQUE, openvpnMode: true}},
+	}
+	for _, tc := range cases {
+		if openvpnFallbackEligible(tc.opts) {
+			t.Errorf("%s: must not be eligible", tc.name)
+		}
+	}
+}
+
+func TestNoEndpointSpeedMeasured(t *testing.T) {
+	if noEndpointSpeedMeasured(nil) {
+		t.Fatal("empty candidate list must not trigger the fallback hint")
+	}
+	if !noEndpointSpeedMeasured([]cachedEndpoint{{Endpoint: "a:1"}, {Endpoint: "b:2"}}) {
+		t.Fatal("all-zero samples must trigger the fallback hint")
+	}
+	if noEndpointSpeedMeasured([]cachedEndpoint{{Endpoint: "a:1", Speed: 1.5}, {Endpoint: "b:2"}}) {
+		t.Fatal("any positive sample must suppress the fallback hint")
+	}
+}

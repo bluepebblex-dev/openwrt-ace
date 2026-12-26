@@ -604,13 +604,45 @@ func runConnectInner(ctx context.Context, opts options) error {
 	return fmt.Errorf("connect failed: tunnel verification failed on %d endpoint(s): %w", len(cands), lastErr)
 }
 
+// openvpnFallbackEligible reports whether an OpenVPN-chain connect may retry
+// over MASQUE-H2 when the UDP base protocol yields nothing usable. It mirrors
+// the plain-connect fallback guard: pins, nested chains and a retry that has
+// already tried the fallback stay untouched.
+func openvpnFallbackEligible(opts options) bool {
+	return !opts.triedFallback && opts.pick == "" && opts.through == "" &&
+		(opts.proto == protoWG || opts.proto == protoAWG)
+}
+
+// noEndpointSpeedMeasured reports whether a scan produced candidates but none
+// passed the throughput refinement — the tunnel may handshake while its data
+// plane is dead, which on this network shows up as a 0 Mbps sample on every
+// candidate. Callers use it as the hint to try a MASQUE-H2 underlay instead of
+// burning the relay budget on a base tunnel that passes no bytes.
+func noEndpointSpeedMeasured(cands []cachedEndpoint) bool {
+	if len(cands) == 0 {
+		return false
+	}
+	for _, c := range cands {
+		if c.Speed > 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // runMasqueFallback retries a UDP-family connect over MASQUE-H2 (TCP/443) —
 // the transport upstream usque-app falls back to when QUIC/WireGuard's UDP
 // path is blocked. The MASQUE-H2 attempt keeps its own scan cache, so later
 // connects reuse it. If even TCP/443 fails, the original protocol still gets
 // its full alternate-port sweep rather than being abandoned on one hint.
 func runMasqueFallback(ctx context.Context, opts options) error {
-	stageMsg(fmt.Sprintf("[%s] UDP 路径不可用，自动改用 MASQUE-H2（TCP/443）重试…", protoLabel(opts.proto)))
+	label := protoLabel(opts.proto)
+	what := "UDP 路径不可用"
+	if opts.openvpnMode {
+		label += "+OpenVPN"
+		what = "基础协议 UDP 路径不可用"
+	}
+	stageMsg(fmt.Sprintf("[%s] %s，自动改用 MASQUE-H2（TCP/443）重试…", label, what))
 	fb := opts
 	fb.proto = protoMASQUEH2
 	fb.triedFallback = true
@@ -801,6 +833,9 @@ func runConnectOpenVPN(ctx context.Context, opts options) error {
 	stageMsg(fmt.Sprintf("[%s] 账号就绪，读取/扫描基础端点…", label))
 	results, run, err := runCachedScan(ctx, opts)
 	if err != nil {
+		if openvpnFallbackEligible(opts) {
+			return runMasqueFallback(ctx, opts)
+		}
 		return fmt.Errorf("scan failed: %w", err)
 	}
 	cands, err := selectCandidateEndpoints(results, opts.pick)
@@ -808,12 +843,19 @@ func runConnectOpenVPN(ctx context.Context, opts options) error {
 		return err
 	}
 	if len(cands) == 0 {
+		if openvpnFallbackEligible(opts) {
+			return runMasqueFallback(ctx, opts)
+		}
 		if !opts.scanNow {
 			stageMsg(fmt.Sprintf("[%s] 无可用基础端点，重新扫描…", label))
 			opts.scanNow = true
 			return runConnectOpenVPN(ctx, opts)
 		}
 		return fmt.Errorf("no working endpoint found")
+	}
+	if openvpnFallbackEligible(opts) && noEndpointSpeedMeasured(cands) {
+		stageMsg(fmt.Sprintf("[%s] 基础端点测速均无有效样本（数据面疑似不通），改用 MASQUE-H2 底座重试…", label))
+		return runMasqueFallback(ctx, opts)
 	}
 	stageMsg(fmt.Sprintf("[%s] 基础端点 %d 个可用", label, len(cands)))
 
@@ -965,8 +1007,13 @@ func runConnectOpenVPN(ctx context.Context, opts options) error {
 			break
 		}
 	}
-	// Every combination failed: the snapshot may be stale on both axes. One
-	// fresh scan and a forced VPN Gate refetch, then report honestly.
+	// Every combination failed: move a UDP-family base to the MASQUE-H2
+	// underlay first (the current network can handshake UDP yet drop its data
+	// plane), then fall back to the old fresh-scan behaviour once that rescue
+	// has already been spent.
+	if openvpnFallbackEligible(opts) {
+		return runMasqueFallback(ctx, opts)
+	}
 	if shouldRescanAllFailed(opts.pick, opts.scanNow) {
 		stageMsg(fmt.Sprintf("[%s] 全部组合失败，重新扫描基础端点并刷新 VPN Gate 节点…", label))
 		opts.scanNow = true
