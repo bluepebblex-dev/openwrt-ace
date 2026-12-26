@@ -94,7 +94,7 @@ func probeYAML(proto string) (string, error) {
 		b.WriteString("proxies:\n  - name: \"PROBE\"\n    type: wireguard\n")
 		b.WriteString("    private-key: " + probeWGPrivateKey + "\n    ip: 172.16.0.2\n")
 		b.WriteString(wgPeer("    "))
-		b.WriteString("    mtu: 1280\n    udp: true\n    remote-dns-resolve: true\n    dns: ['1.1.1.1']\n")
+		b.WriteString("    mtu: 1280\n    udp: true\n")
 		if proto == protoAWG {
 			b.WriteString(`    amnezia-wg-option:
       jc: 3
@@ -122,7 +122,7 @@ func probeYAML(proto string) (string, error) {
 		b.WriteString("  - name: \"PROBE INNER\"\n    type: wireguard\n")
 		b.WriteString("    private-key: " + probeWGPrivateKey + "\n    ip: 172.16.0.3\n")
 		b.WriteString(wgPeer("    "))
-		b.WriteString("    mtu: 1220\n    udp: true\n    remote-dns-resolve: true\n    dns: ['1.1.1.1']\n")
+		b.WriteString("    mtu: 1220\n    udp: true\n")
 		b.WriteString("    dialer-proxy: \"PROBE OUTER\"\n")
 		b.WriteString("rules:\n  - MATCH,PROBE INNER\n")
 		return b.String(), nil
@@ -142,7 +142,7 @@ func probeYAML(proto string) (string, error) {
 			}
 			fmt.Fprintf(&b, "    sni: %s\n    private-key: %s\n    public-key: %s\n",
 				masqueSNI, base64.StdEncoding.EncodeToString(privDER), base64.StdEncoding.EncodeToString(pubDER))
-			fmt.Fprintf(&b, "    ip: %s\n    udp: true\n    remote-dns-resolve: true\n    dns: ['1.1.1.1']\n", ip)
+			fmt.Fprintf(&b, "    ip: %s\n    udp: true\n", ip)
 			// Same transport tuning mihomoPeer renders; a core without
 			// with_gvisor must fail here rather than at connect time.
 			b.WriteString("    congestion-controller: bbr\n    ip-stack:\n      mode: gvisor\n")

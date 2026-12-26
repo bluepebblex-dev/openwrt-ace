@@ -131,12 +131,19 @@ func TestRenderDNSLeak(t *testing.T) {
 				"proxy-server-nameserver:",
 				"IP-CIDR,223.5.5.5/32,WARP",
 				"IP-CIDR,1.1.1.1/32,WARP",
+				// D10: resolver query rides the tunnel, UDP/53 may not
+				// survive it — DoH on the resolver IP is preferred and
+				// the raw entry stays as a fallback.
+				"nameserver:\n    - https://1.1.1.1/dns-query\n    - 1.1.1.1\n",
 			},
+			// D10: the outbound must not resolve hostnames itself over UDP/53
+			// inside the tunnel; mihomo's DNS subsystem resolves once.
+			notWant: []string{"remote-dns-resolve"},
 		},
 		{
 			name:    "switch off",
 			mutate:  func(o *options) { o.dnsLeak = false },
-			notWant: []string{"respect-rules", "proxy-server-nameserver", "IP-CIDR,223.5.5.5/32"},
+			notWant: []string{"respect-rules", "proxy-server-nameserver", "IP-CIDR,223.5.5.5/32", "https://1.1.1.1/dns-query"},
 		},
 		{
 			name:    "no dns handed out",
@@ -172,7 +179,7 @@ func TestRenderDNSLeak(t *testing.T) {
 			},
 			want: []string{
 				"proxy-server-nameserver:\n    - 223.5.5.5\n",
-				"nameserver:\n    - 1.1.1.1\n    - 1.0.0.1\n",
+				"nameserver:\n    - https://1.1.1.1/dns-query\n    - 1.1.1.1\n    - https://1.0.0.1/dns-query\n    - 1.0.0.1\n",
 			},
 			notWant: []string{"\n  nameserver:\n    - 223.5.5.5"},
 		},
@@ -206,9 +213,47 @@ func TestRenderDNSLeak(t *testing.T) {
 	}
 }
 
+// TestLeakProtectedNameservers pins the D10 mapping: known public resolvers
+// get a DoH (TCP/443) entry ahead of their UDP fallback so a tunnel that drops
+// UDP/53 does not deadlock resolution; unknown resolvers stay untouched.
+func TestLeakProtectedNameservers(t *testing.T) {
+	got := leakProtectedNameservers([]string{"1.1.1.1", "8.8.8.8", "9.9.9.9", "2606:4700:4700::1111"})
+	want := []string{
+		"https://1.1.1.1/dns-query", "1.1.1.1",
+		"https://8.8.8.8/dns-query", "8.8.8.8",
+		"9.9.9.9",
+		"https://[2606:4700:4700::1111]/dns-query", "2606:4700:4700::1111",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("entry %d = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
 // TestRenderCaptureAndFamily pins the config-level effect of the settings page:
 // LAN access widens the listener, TUN adds its block, and the address family
 // decides both the core's IPv6 switch and the outbound's addresses/routes.
+// TestMihomoProxyNoRemoteDNS guards the second half of D10: a WireGuard
+// outbound carrying remote-dns-resolve/dns would resolve every proxied domain
+// with UDP/53 inside the tunnel, bypassing the main resolver's DoH nameserver
+// and self-locking when the exit drops UDP/53.
+func TestMihomoProxyNoRemoteDNS(t *testing.T) {
+	p, err := mihomoProxy(options{}, "WG WARP", "162.159.192.1:2408",
+		protoRun{kind: kindWG, name: protoWG}, 1280)
+	if err != nil {
+		t.Fatalf("mihomoProxy: %v", err)
+	}
+	for _, field := range p {
+		if field.k == "remote-dns-resolve" || field.k == "dns" {
+			t.Errorf("wireguard outbound carries %q: %v", field.k, p)
+		}
+	}
+}
+
 func TestRenderCaptureAndFamily(t *testing.T) {
 	ce := cachedEndpoint{Endpoint: "162.159.192.1:2408"}
 	run := protoRun{kind: kindWG, name: protoWG}
@@ -333,8 +378,8 @@ func TestRenderBypassSplitsDNS(t *testing.T) {
 		"GEOIP,CN,DIRECT,no-resolve",         // never resolve just to test GeoIP
 		"IP-CIDR,223.5.5.5/32,DIRECT",        // domestic resolver stays off the tunnel
 		"IP-CIDR,1.1.1.1/32,WARP",            // foreign resolver still follows it
-		`"geosite:cn": 223.5.5.5`,            // CN domains resolved domestically
-		`"geosite:geolocation-!cn": 1.1.1.1`, // foreign domains resolved abroad
+		`"geosite:cn": 223.5.5.5`,                       // CN domains resolved domestically
+		`"geosite:geolocation-!cn": https://1.1.1.1/dns-query`, // foreign domains resolved abroad over DoH
 		// The whitelist v2rayN ships, ported: QUIC dropped everywhere but CN,
 		// Google always proxied, the CN DNS endpoints reached directly.
 		"AND,(AND,(DST-PORT,443),(NETWORK,UDP)),(NOT,((GEOSITE,cn))),REJECT",
@@ -354,7 +399,7 @@ func TestRenderBypassSplitsDNS(t *testing.T) {
 	// only the foreign half is emitted — silently inventing a domestic resolver
 	// would override the user's choice.
 	foreign := render("1.1.1.1, 8.8.8.8")
-	if !strings.Contains(foreign, `"geosite:geolocation-!cn": 1.1.1.1`) {
+	if !strings.Contains(foreign, `"geosite:geolocation-!cn": https://1.1.1.1/dns-query`) {
 		t.Errorf("foreign policy missing\n%s", foreign)
 	}
 	if strings.Contains(foreign, `"geosite:cn"`) {

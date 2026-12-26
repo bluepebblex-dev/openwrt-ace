@@ -419,14 +419,14 @@ func mihomoProxies(o options, endpoint string, run protoRun) ([][]kv, error) {
 		if endpoint == "" {
 			return [][]kv{mihomoSocksProxy(o.psiphonSocksPort)}, nil
 		}
-		base, err := mihomoProxy(o, mihomoName(run), endpoint, run, o.mtu, confDNSList(o))
+		base, err := mihomoProxy(o, mihomoName(run), endpoint, run, o.mtu)
 		if err != nil {
 			return nil, err
 		}
 		return [][]kv{base, mihomoSocksProxy(o.psiphonSocksPort)}, nil
 	}
 	if outer == nil {
-		p, err := mihomoProxy(o, mihomoName(run), endpoint, run, o.mtu, confDNSList(o))
+		p, err := mihomoProxy(o, mihomoName(run), endpoint, run, o.mtu)
 		if err != nil {
 			return nil, err
 		}
@@ -438,7 +438,7 @@ func mihomoProxies(o options, endpoint string, run protoRun) ([][]kv, error) {
 	// the carrier, and the resolvers belong at the end of the chain.
 	outerName := mihomoName(outer.run) + mihomoOuterSuffix
 	renderOuter := func() ([]kv, error) {
-		return mihomoProxy(o, outerName, outer.endpoint, outer.run, o.mtu, nil)
+		return mihomoProxy(o, outerName, outer.endpoint, outer.run, o.mtu)
 	}
 	var op []kv
 	var err error
@@ -472,7 +472,7 @@ func mihomoProxies(o options, endpoint string, run protoRun) ([][]kv, error) {
 		// "-in-WARP" would describe a wwarp pair even when both hops are masque.
 		innerSuffix = "-in-MASQUE"
 	}
-	inner, err := mihomoProxy(o, mihomoName(run)+innerSuffix, endpoint, run, nestedMTU(o.mtu), confDNSList(o))
+	inner, err := mihomoProxy(o, mihomoName(run)+innerSuffix, endpoint, run, nestedMTU(o.mtu))
 	if err != nil {
 		return nil, err
 	}
@@ -597,7 +597,7 @@ func nestedMTU(mtu int) int {
 	return mtu - nestedOverhead
 }
 
-func mihomoProxy(o options, name, endpoint string, run protoRun, mtu int, dns []string) ([]kv, error) {
+func mihomoProxy(o options, name, endpoint string, run protoRun, mtu int) ([]kv, error) {
 	host, portStr, err := net.SplitHostPort(endpoint)
 	if err != nil {
 		return nil, fmt.Errorf("endpoint %q: %w", endpoint, err)
@@ -616,9 +616,11 @@ func mihomoProxy(o options, name, endpoint string, run protoRun, mtu int, dns []
 		p = append(p, kv{"mtu", mtu})
 	}
 	p = append(p, kv{"udp", true})
-	if len(dns) > 0 {
-		p = append(p, kv{"remote-dns-resolve", true}, kv{"dns", dns})
-	}
+	// No remote-dns-resolve/dns here: that makes the WireGuard netstack resolve
+	// every proxied hostname with UDP/53 inside the tunnel, which self-locks on
+	// exits that drop UDP/53 (D10) and bypasses the main resolver's transport
+	// choice (DoH / respect-rules). Hostnames are resolved once by mihomo's DNS
+	// subsystem and the outbound dials the resulting IP.
 	return p, nil
 }
 

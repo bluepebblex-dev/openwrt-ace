@@ -709,7 +709,7 @@ func renderClientConfig(opts options, ce cachedEndpoint, run protoRun) ([]byte, 
 			endpoint = net.JoinHostPort(endpoint, strconv.Itoa(primaryWarpPorts[0]))
 		}
 		baseName = mihomoName(run)
-		base, err := mihomoProxy(renderOpts, baseName, endpoint, run, opts.mtu, confDNSList(opts))
+		base, err := mihomoProxy(renderOpts, baseName, endpoint, run, opts.mtu)
 		if err != nil {
 			return nil, err
 		}
@@ -816,8 +816,19 @@ func renderClientConfig(opts options, ce cachedEndpoint, run protoRun) ([]byte, 
 				fmt.Fprintf(&b, "    - %s\n", s)
 			}
 		}
+		// With leak protection on, the resolver query itself rides the tunnel
+		// (respect-rules + the resolver IP pinned to the egress above). Some
+		// WARP exits / DPI paths carry TCP 443 but drop UDP 53 inside the
+		// tunnel; a raw UDP nameserver then times out every lookup and the
+		// whole core self-locks (D10). Give each resolver that serves DoH on
+		// its own IP a TCP-443 upstream first, keeping the original UDP entry
+		// as the fallback for networks where UDP works and 443 is filtered.
+		nameservers := resolvers
+		if dnsLeakProtected(opts) {
+			nameservers = leakProtectedNameservers(resolvers)
+		}
 		b.WriteString("  nameserver:\n")
-		for _, s := range resolvers {
+		for _, s := range nameservers {
 			fmt.Fprintf(&b, "    - %s\n", s)
 		}
 		// Bypass mode splits resolution as well as traffic: CN domains are
@@ -833,7 +844,16 @@ func renderClientConfig(opts options, ce cachedEndpoint, run protoRun) ([]byte, 
 					fmt.Fprintf(&b, "    \"geosite:cn\": %s\n", cn)
 				}
 				if intl != "" {
-					fmt.Fprintf(&b, "    \"geosite:geolocation-!cn\": %s\n", intl)
+					// Foreign domains follow the same tunnel path as the default
+					// nameserver, so the same UDP-53 self-lock applies; prefer
+					// the HTTPS form when this resolver serves DoH on its IP.
+					upstream := intl
+					if dnsLeakProtected(opts) {
+						if secure := secureResolverURL(intl); secure != "" {
+							upstream = secure
+						}
+					}
+					fmt.Fprintf(&b, "    \"geosite:geolocation-!cn\": %s\n", upstream)
 				}
 			}
 		}
@@ -1078,6 +1098,43 @@ var domesticResolvers = map[string]bool{
 }
 
 func isDomesticResolver(s string) bool { return domesticResolvers[s] }
+
+// secureResolverURL maps a resolver IP to a DNS-over-HTTPS URL served by that
+// same address (the certificate carries an IP SAN, so no bootstrap lookup is
+// needed). Unknown resolvers return "" and keep their plain UDP form.
+func secureResolverURL(s string) string {
+	switch s {
+	case "1.1.1.1":
+		return "https://1.1.1.1/dns-query"
+	case "1.0.0.1":
+		return "https://1.0.0.1/dns-query"
+	case "8.8.8.8":
+		return "https://8.8.8.8/dns-query"
+	case "8.8.4.4":
+		return "https://8.8.4.4/dns-query"
+	case "2606:4700:4700::1111":
+		return "https://[2606:4700:4700::1111]/dns-query"
+	case "2606:4700:4700::1001":
+		return "https://[2606:4700:4700::1001]/dns-query"
+	}
+	return ""
+}
+
+// leakProtectedNameservers turns the trusted resolver list into tunnel-carried
+// upstreams that do not depend on UDP/53 surviving the tunnel: each DoH-capable
+// resolver is preceded by its HTTPS form, with the original UDP entry kept
+// alongside as a fallback. mihomo races nameserver entries and takes the first
+// valid answer, so whichever transport the exit carries wins.
+func leakProtectedNameservers(resolvers []string) []string {
+	out := make([]string, 0, len(resolvers)*2)
+	for _, s := range resolvers {
+		if secure := secureResolverURL(s); secure != "" {
+			out = append(out, secure)
+		}
+		out = append(out, s)
+	}
+	return out
+}
 
 // domesticDNS returns the first configured resolver that lives in mainland
 // China, or "" when the user configured only foreign ones (in which case there
