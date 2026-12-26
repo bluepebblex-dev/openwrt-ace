@@ -919,11 +919,23 @@ func (b *itemBuilder) node() Node {
 // time. It is a reachability signal, not throughput — the same measure the
 // endpoint list uses, and the one that predicts "will this hop even dial".
 func Latency(n Node, timeout time.Duration) int64 {
+	return LatencyOn(n, timeout, "tcp")
+}
+
+// LatencyOn is Latency with an explicit dial network: "tcp4" pins the probe
+// to IPv4. A chain carrier dialled in VPN/TUN mode uses that to match the
+// session's egress (see forceProxyIPv4YAML in the engine) — an IPv6-only
+// answer for a proxy that accepts the handshake but does not forward would
+// otherwise report "reachable" and stall after selection.
+func LatencyOn(n Node, timeout time.Duration, network string) int64 {
 	if n.Server == "" || n.Port == 0 {
 		return 0
 	}
+	if network == "" {
+		network = "tcp"
+	}
 	start := time.Now()
-	conn, err := net.DialTimeout("tcp", net.JoinHostPort(n.Server, strconv.Itoa(n.Port)), timeout)
+	conn, err := net.DialTimeout(network, net.JoinHostPort(n.Server, strconv.Itoa(n.Port)), timeout)
 	if err != nil {
 		return 0
 	}
@@ -941,6 +953,11 @@ func Latency(n Node, timeout time.Duration) int64 {
 // Latencies probes every node with bounded concurrency and returns
 // name → milliseconds (0 = unreachable).
 func Latencies(nodes []Node, timeout time.Duration, workers int) map[string]int64 {
+	return LatenciesOn(nodes, timeout, workers, "tcp")
+}
+
+// LatenciesOn is Latencies over an explicit dial network ("tcp4" = IPv4 only).
+func LatenciesOn(nodes []Node, timeout time.Duration, workers int, network string) map[string]int64 {
 	if workers <= 0 {
 		workers = 8
 	}
@@ -954,7 +971,7 @@ func Latencies(nodes []Node, timeout time.Duration, workers int) map[string]int6
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			ms := Latency(n, timeout)
+			ms := LatencyOn(n, timeout, network)
 			mu.Lock()
 			out[n.Name] = ms
 			mu.Unlock()

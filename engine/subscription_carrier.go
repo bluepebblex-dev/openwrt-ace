@@ -107,6 +107,60 @@ func fetchSubscription(rawURL string, force bool) ([]subscription.Node, error) {
 	return nodes, nil
 }
 
+// chainDialForcesIPv4 reports whether the chain's outermost hop must be
+// dialled over IPv4 only. In VPN/TUN mode a dual-stack answer for the carrier
+// can pick an IPv6 address that accepts TCP but never forwards, so the
+// session connects and then stalls on every request. Pinning the chain hop to
+// IPv4 (upstream usque-app 0.4.1 does the same for its chain exits) avoids
+// that; proxy-only desktop sessions keep dual-stack so IPv6 direct rules are
+// unaffected.
+func chainDialForcesIPv4(opts options) bool {
+	return opts.tunMode
+}
+
+// forceProxyIPv4YAML pins one proxy item's egress address family to IPv4 via
+// mihomo's common proxy option `ip-version: ipv4` (it only affects how the
+// proxy's own server domain is resolved and dialled). raw is one list item in
+// the shape parseClash/parseURIs emit: `  - name: …` followed by
+// 4-space-indented keys. Idempotent; rewrites an existing ip-version line and
+// leaves every other line verbatim.
+func forceProxyIPv4YAML(raw string) string {
+	lines := strings.Split(raw, "\n")
+	if len(lines) == 0 || strings.TrimSpace(lines[0]) == "" {
+		return raw
+	}
+	// Flow mapping: `- {name: x, type: http, …}`.
+	if t := strings.TrimSpace(lines[0]); strings.HasPrefix(t, "- {") && strings.HasSuffix(t, "}") {
+		if strings.Contains(t, "ip-version:") {
+			return raw
+		}
+		idx := strings.LastIndex(lines[0], "}")
+		lines[0] = strings.TrimRight(lines[0][:idx], " ") + ", ip-version: ipv4}"
+		return strings.Join(lines, "\n")
+	}
+	pad := "    "
+	for i := 1; i < len(lines); i++ {
+		body := strings.TrimSpace(lines[i])
+		if body == "" {
+			continue
+		}
+		if indent := len(lines[i]) - len(strings.TrimLeft(lines[i], " ")); indent > 0 {
+			pad = strings.Repeat(" ", indent)
+		}
+		break
+	}
+	for i := 1; i < len(lines); i++ {
+		if strings.HasPrefix(strings.TrimSpace(lines[i]), "ip-version:") {
+			lines[i] = pad + "ip-version: ipv4"
+			return strings.Join(lines, "\n")
+		}
+	}
+	out := make([]string, 0, len(lines)+1)
+	out = append(out, lines[0], pad+"ip-version: ipv4")
+	out = append(out, lines[1:]...)
+	return strings.Join(out, "\n")
+}
+
 // resolveSubscriptionCarrier fills opts.subProxyRaw/subProxyName for rendering.
 // Pinned node first; when the panel has rotated it away, the fastest reachable
 // node takes over so the session still connects (and says so).
@@ -118,7 +172,12 @@ func resolveSubscriptionCarrier(opts *options) error {
 	if err != nil {
 		return fmt.Errorf("订阅前置不可用: %w", err)
 	}
-	lat := subscription.Latencies(nodes, 2*time.Second, 12)
+	forceV4 := chainDialForcesIPv4(*opts)
+	network := "tcp"
+	if forceV4 {
+		network = "tcp4"
+	}
+	lat := subscription.LatenciesOn(nodes, 2*time.Second, 12, network)
 	node, ok := subscription.Pick(nodes, opts.subNode, lat)
 	if !ok {
 		return errors.New("订阅前置：没有可用节点")
@@ -126,9 +185,17 @@ func resolveSubscriptionCarrier(opts *options) error {
 	if opts.subNode != "" && node.Name != opts.subNode {
 		stageMsg(fmt.Sprintf("订阅里找不到固定节点「%s」（已轮换？），改用最快的 %s", opts.subNode, node.Name))
 	}
-	opts.subProxyRaw = node.Raw
+	raw := node.Raw
+	if forceV4 {
+		raw = forceProxyIPv4YAML(raw)
+	}
+	opts.subProxyRaw = raw
 	opts.subProxyName = node.Name
-	stageMsg(fmt.Sprintf("订阅前置已就绪：%s（%s:%d）", node.Name, node.Server, node.Port))
+	suffix := ""
+	if forceV4 {
+		suffix = "，VPN 模式链式拨号强制 IPv4"
+	}
+	stageMsg(fmt.Sprintf("订阅前置已就绪：%s（%s:%d）%s", node.Name, node.Server, node.Port, suffix))
 	return nil
 }
 
