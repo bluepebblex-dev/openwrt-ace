@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bluepebblex-dev/openwrt-ace/engine/internal/cache"
@@ -524,13 +525,24 @@ func projectOrderedEndpoints(working []endpointResult) []cachedEndpoint {
 const connectSpeedTop = 5
 
 // connectSpeedBudget caps the whole refinement so a pathologically slow
-// stretch cannot double the scan's wall time.
-const connectSpeedBudget = 45 * time.Second
+// stretch cannot double the scan's wall time. Candidates are measured in
+// parallel (one tunnel each), so this is a ceiling, not the normal cost.
+const connectSpeedBudget = 6 * time.Second
+
+// The connect-path ranking only needs a rough order, not the full -speed
+// measurement: a smaller warm-up and a short sample separate fast from slow
+// without turning one 1 Mbps candidate into a 10s stall. A dead candidate is
+// cut off at refineCandidateTimeout so it cannot hold the whole phase.
+const (
+	refineSpeedWarmup      = 128 << 10
+	refineSpeedSample      = time.Second
+	refineCandidateTimeout = 4 * time.Second
+)
 
 // connectSpeedMinHeadroom skips the refinement entirely when the caller's own
 // deadline is close (the LuCI nodes bridge scans under a 180s budget): better
 // a ping-ordered cache entry than a half-measured one racing the deadline.
-const connectSpeedMinHeadroom = 60 * time.Second
+const connectSpeedMinHeadroom = 30 * time.Second
 
 // refineScanOrder is the P2 bandwidth picker: scan ranks by loss/ping, but the
 // experience tracks throughput, so the head candidates each pull a small
@@ -552,22 +564,34 @@ func refineScanOrder(ctx context.Context, opts options, ph *phaseResult) []endpo
 	}
 	budget, cancel := context.WithTimeout(ctx, connectSpeedBudget)
 	defer cancel()
-	tn, err := newTunnel(ph.run)
-	if err != nil {
-		stageMsg(fmt.Sprintf("[%s] 测速跳过：测速隧道建立失败（%v），保持延迟序", protoLabel(opts.proto), err))
-		return nil
-	}
-	defer closeAfterDrain(tn)
-	stageMsg(fmt.Sprintf("[%s] 测速队首 %d 个候选（预算 %s），按实测吞吐重排…",
+	stageMsg(fmt.Sprintf("[%s] 测速队首 %d 个候选（预算 %s，并行），按实测吞吐重排…",
 		protoLabel(opts.proto), len(head), connectSpeedBudget))
 	timeout := time.Duration(opts.timeoutSec) * time.Second
 	speeds := make(map[string]float64, len(head))
+	var mu sync.Mutex
+	var wg sync.WaitGroup
 	for _, r := range head {
-		if budget.Err() != nil {
-			break
-		}
-		speeds[r.endpoint] = endpointSpeed(budget, tn, r.endpoint, timeout)
+		wg.Add(1)
+		go func(r endpointResult) {
+			defer wg.Done()
+			if budget.Err() != nil {
+				return
+			}
+			tn, err := newTunnel(ph.run)
+			if err != nil {
+				return
+			}
+			defer closeAfterDrain(tn)
+			cctx, ccancel := context.WithTimeout(budget, refineCandidateTimeout)
+			defer ccancel()
+			s := endpointSpeedWindow(cctx, tn, r.endpoint, timeout,
+				refineSpeedWarmup, refineSpeedSample, refineCandidateTimeout)
+			mu.Lock()
+			speeds[r.endpoint] = s
+			mu.Unlock()
+		}(r)
 	}
+	wg.Wait()
 	// Write the measurements back into the results FIRST — the ordered list
 	// below is rebuilt from them, so the projected cache records and the
 	// completion message actually carry the measured Mbps.

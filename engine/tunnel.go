@@ -216,8 +216,16 @@ func (s *ipStack) fetch(ctx context.Context, timeout time.Duration) (string, boo
 	return fetchMeta(reqCtx, s.client, metaURL)
 }
 
+// speedTest is the full measurement (-speed): 1 MiB warm-up, then 3s sample.
 func (s *ipStack) speedTest(ctx context.Context) (float64, bool) {
-	reqCtx, cancel := context.WithTimeout(ctx, speedTimeout)
+	return s.speedTestWindow(ctx, speedWarmupBytes, speedSample, speedTimeout)
+}
+
+// speedTestWindow is the same transfer with caller-chosen warm-up/sample/
+// timeout budget, so the connect-path ranking probe can stop in seconds
+// instead of paying the full -speed measurement per candidate.
+func (s *ipStack) speedTestWindow(ctx context.Context, warmup int64, sample, timeout time.Duration) (float64, bool) {
+	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if !resolveMetaAddr(reqCtx, s.tnet) {
 		return 0, false
@@ -228,29 +236,29 @@ func (s *ipStack) speedTest(ctx context.Context) (float64, bool) {
 	}
 	req.Header.Set("Referer", metaReferer)
 
-	s.client.Timeout = speedTimeout
+	s.client.Timeout = timeout
 	resp, err := s.client.Do(req)
 	if err != nil {
 		return 0, false
 	}
 	defer resp.Body.Close()
-	return sampleThroughput(resp.Body)
+	return sampleThroughput(resp.Body, warmup, sample)
 }
 
-func sampleThroughput(body io.Reader) (float64, bool) {
+func sampleThroughput(body io.Reader, warmup int64, sample time.Duration) (float64, bool) {
 	buf := make([]byte, 64<<10)
 	var got int64
 	var start time.Time
 	for {
 		n, err := body.Read(buf)
 		got += int64(n)
-		if start.IsZero() && got >= speedWarmupBytes {
+		if start.IsZero() && got >= warmup {
 			got, start = 0, time.Now()
 		}
 		if err != nil {
 			break
 		}
-		if !start.IsZero() && time.Since(start) >= speedSample {
+		if !start.IsZero() && time.Since(start) >= sample {
 			break
 		}
 	}

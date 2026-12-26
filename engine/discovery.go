@@ -100,10 +100,10 @@ func interfaceAddr(name string, v6 bool) (netip.Addr, error) {
 	return netip.Addr{}, fmt.Errorf("interface %s has no %s address", name, famName(v6))
 }
 
-func reachablePorts(ctx context.Context, run protoRun, ips []netip.Addr, timeout time.Duration, sample, jobs int, emit emitter) ([]int, error) {
+func reachablePorts(ctx context.Context, run protoRun, ips []netip.Addr, timeout time.Duration, sample, jobs int, emit emitter, sweepAlternates bool) ([]int, error) {
 	sampled := sampleAddrs(ips, sample)
 	ports, err := probePorts(ctx, run, sampled, primaryWarpPorts, timeout, jobs, emit, "Phase 1: probing reachable WARP ports")
-	if err != nil || len(ports) > 0 {
+	if err != nil || len(ports) > 0 || !sweepAlternates {
 		return ports, err
 	}
 	// No primary port got through: locked-down network, sweep the alternates.

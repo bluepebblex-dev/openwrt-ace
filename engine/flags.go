@@ -107,6 +107,15 @@ type options struct {
 	// endpoints are found. Set by the connect path (the user is waiting, and a
 	// connect needs one endpoint); 0 for a plain `scan`, which measures all.
 	earlyStop int
+	// fallbackEligible marks a UDP-family (wg/awg) connect that has not tried
+	// the MASQUE-H2 rescue yet: when Phase 1 finds no reachable primary port the
+	// scan returns immediately instead of sweeping alternate ports, and the
+	// connect retries over MASQUE-H2 (TCP/443) — the transport upstream
+	// usque-app falls back to when QUIC/WireGuard's UDP path is blocked.
+	fallbackEligible bool
+	// triedFallback stops that rescue from recursing: set on the fallback
+	// attempt itself and on the final full-sweep retry of the original protocol.
+	triedFallback bool
 
 	// Psiphon exit mode (V1): run an external Psiphon executable that exposes a
 	// localhost SOCKS5 proxy; ace routes mihomo's egress through it.
@@ -284,9 +293,9 @@ var (
 		{"", "psiphon", "", "Psiphon exit (V1): bring the base protocol up first, then exit through a local Psiphon sidecar (the final IP becomes Psiphon's)"},
 		{"", "psiphon-exe", "PATH", "path to the Psiphon executable (else PSIPHON_EXE env or <coreDir>/psiphon.exe)"},
 		{"", "openvpn", "", "OpenVPN exit (V2): chain a VPN Gate relay behind the base protocol (IPv4 only; wins over --psiphon)"},
-	{"", "openvpn-region", "ISO", "preferred VPN Gate exit country (ISO alpha-2, empty = fastest reachable node)"},
-	{"", "proxy-mode", "MODE", "routing preset: bypass (CN traffic direct, the rest through the tunnel), global, direct or custom (legacy proxy-all); empty = custom. The router service always passes one — the split is a product decision, not a knob"},
-	{"", "top", "N", "reserved: number of top endpoints to keep in the cache"},
+		{"", "openvpn-region", "ISO", "preferred VPN Gate exit country (ISO alpha-2, empty = fastest reachable node)"},
+		{"", "proxy-mode", "MODE", "routing preset: bypass (CN traffic direct, the rest through the tunnel), global, direct or custom (legacy proxy-all); empty = custom. The router service always passes one — the split is a product decision, not a knob"},
+		{"", "top", "N", "reserved: number of top endpoints to keep in the cache"},
 	}}
 
 	findJunkI1Group = flagGroup{"AmneziaWG init packet", []flagSpec{

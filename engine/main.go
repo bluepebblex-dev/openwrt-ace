@@ -319,6 +319,13 @@ func closeAfterDrain(tn tunnel) {
 }
 
 func endpointSpeed(ctx context.Context, tn tunnel, endpoint string, timeout time.Duration) float64 {
+	return endpointSpeedWindow(ctx, tn, endpoint, timeout, speedWarmupBytes, speedSample, speedTimeout)
+}
+
+// endpointSpeedWindow runs the throughput probe with explicit warm-up/sample/
+// timeout limits. The connect-path ranking uses a shorter window so one slow
+// candidate cannot hold the whole connect for the full -speed measurement.
+func endpointSpeedWindow(ctx context.Context, tn tunnel, endpoint string, timeout time.Duration, warmup int64, sample, probeTimeout time.Duration) float64 {
 	for attempt := 0; attempt < max(tn.attempts(), 1); attempt++ {
 		if ctx.Err() != nil {
 			break
@@ -326,7 +333,7 @@ func endpointSpeed(ctx context.Context, tn tunnel, endpoint string, timeout time
 		if !tn.handshake(ctx, endpoint, timeout) {
 			continue
 		}
-		if mbps, ok := tn.stack().speedTest(ctx); ok {
+		if mbps, ok := tn.stack().speedTestWindow(ctx, warmup, sample, probeTimeout); ok {
 			return mbps
 		}
 	}
@@ -533,7 +540,7 @@ func runScan(ctx context.Context, opts options, run protoRun, ips []netip.Addr, 
 		emit(stepMsg{done: true, label: "Ports", summary: fmt.Sprintf("sweeping all %d known ports (phase 1 skipped)", len(warpPorts))})
 	}
 	if !run.isMASQUE() && opts.port == 0 && opts.sweepPorts != sweepAll {
-		open, err := reachablePorts(ctx, run, ips, timeout, portProbeSample, opts.tunnelParallel, emit)
+		open, err := reachablePorts(ctx, run, ips, timeout, portProbeSample, opts.tunnelParallel, emit, !opts.fallbackEligible)
 		if err != nil {
 			emit(stepMsg{fail: true, summary: fmt.Sprintf("phase 1 failed: %v", err)})
 			return phaseResult{}, err

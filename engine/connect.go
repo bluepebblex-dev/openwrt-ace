@@ -337,6 +337,16 @@ func runConnectInner(ctx context.Context, opts options) error {
 		opts.proto = opts.outerProto
 	}
 
+	// UDP-family connect (wg/awg): allow one MASQUE-H2 rescue when this network
+	// gives the UDP path nothing. Upstream usque-app does the same (HTTP/3 with
+	// HTTP/2 fallback); here Phase 1's fast "no primary port reachable" result
+	// is the trigger, before the slow alternate-port sweep.
+	allowFallback := !opts.triedFallback && opts.pick == "" && opts.through == "" &&
+		(opts.proto == protoWG || opts.proto == protoAWG)
+	if allowFallback {
+		opts.fallbackEligible = true
+	}
+
 	// P1 端点预热（stale fast path）：缓存过期时不阻塞全量扫描，先把「上次
 	// 实测可用」的端点直接送进下面的验证循环——验证本来就是逐个活的，验过
 	// 才算数；全部失活则落回既有的全量扫描重试路径。链式（-through）、
@@ -370,6 +380,9 @@ func runConnectInner(ctx context.Context, opts options) error {
 		stageMsg(fmt.Sprintf("[%s] 扫描 WARP 端点…", label))
 		results, run, err = runCachedScan(ctx, opts)
 		if err != nil {
+			if allowFallback {
+				return runMasqueFallback(ctx, opts)
+			}
 			return fmt.Errorf("scan failed: %w", err)
 		}
 	}
@@ -412,8 +425,12 @@ func runConnectInner(ctx context.Context, opts options) error {
 		// protocol had nothing (AWG / MASQUE-H2 caches go empty that way, and
 		// then never get refreshed). Rescan once instead of failing instantly
 		// — an immediate failure is exactly what "clicking connect does
-		// nothing, no 连接中" was. Each exit retries via its own entry point,
-		// so this branch stays here rather than in the shared selector.
+		// nothing, no 连接中" was. For a UDP-family connect the MASQUE-H2
+		// rescue goes first: it reaches a tunnel in ~10s where another UDP
+		// sweep would only repeat the same empty result.
+		if allowFallback {
+			return runMasqueFallback(ctx, opts)
+		}
 		if !opts.scanNow {
 			stageMsg(fmt.Sprintf("[%s] 缓存中无可用端点，重新扫描…", label))
 			opts.scanNow = true
@@ -581,7 +598,35 @@ func runConnectInner(ctx context.Context, opts options) error {
 		st.Connected = false
 		_ = saveState(st)
 	}
+	if allowFallback {
+		return runMasqueFallback(ctx, opts)
+	}
 	return fmt.Errorf("connect failed: tunnel verification failed on %d endpoint(s): %w", len(cands), lastErr)
+}
+
+// runMasqueFallback retries a UDP-family connect over MASQUE-H2 (TCP/443) —
+// the transport upstream usque-app falls back to when QUIC/WireGuard's UDP
+// path is blocked. The MASQUE-H2 attempt keeps its own scan cache, so later
+// connects reuse it. If even TCP/443 fails, the original protocol still gets
+// its full alternate-port sweep rather than being abandoned on one hint.
+func runMasqueFallback(ctx context.Context, opts options) error {
+	stageMsg(fmt.Sprintf("[%s] UDP 路径不可用，自动改用 MASQUE-H2（TCP/443）重试…", protoLabel(opts.proto)))
+	fb := opts
+	fb.proto = protoMASQUEH2
+	fb.triedFallback = true
+	fb.fallbackEligible = false
+	if err := runConnectCmd(ctx, fb); err == nil {
+		return nil
+	} else if ctx.Err() != nil {
+		return ctx.Err()
+	} else {
+		fmt.Fprintln(os.Stderr, errPal.warn(fmt.Sprintf("MASQUE-H2 回退未成功（%v），继续按 %s 完整扫描…", err, protoLabel(opts.proto))))
+	}
+	orig := opts
+	orig.triedFallback = true
+	orig.fallbackEligible = false
+	orig.scanNow = true
+	return runConnectCmd(ctx, orig)
 }
 
 // runConnectPsiphon wires the V1 Psiphon exit as a two-axis session: the base

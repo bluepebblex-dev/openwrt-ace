@@ -35,7 +35,11 @@ import (
 // usque pins the peer's public key instead of verifying the certificate.
 const (
 	masqueConnectURI = "https://cloudflareaccess.com"
-	masqueDefaultSNI = "consumer-masque.cloudflareclient.com"
+	// Upstream usque-app's default SNI. The old consumer-masque.cloudflareclient.com
+	// is RST-reset on filtered networks (measured: TLS write errno 54 immediately
+	// after ClientHello), while this name completes the handshake and the tunnel
+	// passes data — the peer is pinned by public key, so the name is free.
+	masqueDefaultSNI = "speed.cloudflare.com"
 	// Keepalive sits below the common NAT idle timeout (30-120s) with room to
 	// spare: 20s is the value Cloudflare's own client converges on, and it is
 	// what keeps a quiet tunnel from being silently dropped by the middlebox.
