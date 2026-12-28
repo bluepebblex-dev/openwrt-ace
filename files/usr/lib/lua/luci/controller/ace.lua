@@ -92,7 +92,7 @@ local function read_state()
 	local st = {}
 	local map = {
 		connected = "connected", exit_ip = "exit_ip", country = "country",
-		colo = "colo", node_city = "node_city", endpoint = "endpoint",
+		colo = "colo", node_city = "node_city", node_iso = "node_iso", endpoint = "endpoint",
 		proto = "proto", mixed_port = "mixed_port", core_pid = "core_pid",
 		latency_ms = "latency_ms", started_at = "started_at", tun = "tun",
 		family = "family", openvpn_mode = "openvpn_mode",
@@ -463,6 +463,7 @@ function api_status()
 		country = st.country or "",
 		city = st.node_city or "",
 		colo = st.colo or "",
+		node_iso = st.node_iso or "",
 		endpoint = st.endpoint or "",
 		proto = st.proto or "",
 		latency = st.latency_ms or 0,

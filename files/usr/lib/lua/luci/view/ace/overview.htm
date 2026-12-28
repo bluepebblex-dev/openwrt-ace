@@ -479,12 +479,12 @@
 
 	<div class="ace-metrics">
 		<div class="cell"><div class="k">本机 IP</div><div class="v" id="cLan">—</div></div>
-		<div class="cell"><div class="k">国家/地区</div><div class="v"><span class="flag" id="cFlag">🌐</span><span id="cCountry">—</span></div></div>
+		<div class="cell"><div class="k">边缘机房国家/地区</div><div class="v"><span class="flag" id="cFlag">🌐</span><span id="cCountry">—</span></div></div>
 		<div class="cell">
 			<div class="k">延迟</div><div class="v" id="cLatency">—</div>
 			<div class="ace-lat-bar"><i id="cLatBar"></i></div>
 		</div>
-		<div class="cell"><div class="k">出口 IP</div><div class="v"><span id="cExit">—</span><span class="ctag" id="cExitGeo" style="display:none"></span></div></div>
+		<div class="cell"><div class="k">IP 归属</div><div class="v"><span id="cExit">—</span><span class="ctag" id="cExitGeo" style="display:none"></span></div></div>
 	</div>
 
 	<div class="ace-charts">
@@ -622,6 +622,17 @@ var COUNTRY_NAMES = {
 	CN: '中国', HK: '中国香港', TW: '中国台湾', MO: '中国澳门', JP: '日本', KR: '韩国',
 	TH: '泰国', SG: '新加坡', US: '美国', DE: '德国', GB: '英国', FR: '法国',
 	NL: '荷兰', CA: '加拿大', AU: '澳大利亚', SE: '瑞典', FI: '芬兰', CH: '瑞士'
+};
+/* 边缘机房城市（Cloudflare coloCity）中文名，查不到就原样显示英文 */
+var CITY_ZH = {
+	'San Jose': '圣何塞', 'Los Angeles': '洛杉矶', 'San Francisco': '旧金山',
+	'Seattle': '西雅图', 'Dallas': '达拉斯', 'Chicago': '芝加哥', 'New York': '纽约',
+	'Ashburn': '阿什本', 'Miami': '迈阿密', 'Toronto': '多伦多', 'Vancouver': '温哥华',
+	'Tokyo': '东京', 'Osaka': '大阪', 'Seoul': '首尔', 'Hong Kong': '中国香港',
+	'Taipei': '台北', 'Singapore': '新加坡', 'Sydney': '悉尼', 'Melbourne': '墨尔本',
+	'London': '伦敦', 'Frankfurt': '法兰克福', 'Amsterdam': '阿姆斯特丹', 'Paris': '巴黎',
+	'Mumbai': '孟买', 'Bangkok': '曼谷', 'Kuala Lumpur': '吉隆坡', 'Jakarta': '雅加达',
+	'Manila': '马尼拉', 'Hanoi': '河内', 'Ho Chi Minh City': '胡志明市'
 };
 
 /* VPN Gate 出口地区。和设置页同一份清单；空值表示自动挑延迟最低的。 */
@@ -1291,18 +1302,29 @@ function aceRender(d) {
 	aceDialState(dialSt, d);
 
 	document.getElementById('cLan').textContent = d.lan_ip || '—';
-	var iso = (d.country || '').toUpperCase();
+	var iso = (d.country || '').toUpperCase();   /* 出口 IP 的归属国（GeoIP） */
 	var nm = COUNTRY_NAMES[iso] || iso || '—';
+	/* 边缘机房：node_iso/node_city/colo 是 Cloudflare 边缘节点（隧道接入点）的
+	   位置，和出口 IP 的 GeoIP 归属不是一回事——WARP 完全可能接入圣何塞、
+	   出口 IP 却被划到别的国家。两块分开写，各自都说得清。 */
+	var edgeIso = (d.node_iso || '').toUpperCase();
+	var edgeName = edgeIso ? (COUNTRY_NAMES[edgeIso] || edgeIso) : '';
+	var edgeCity = CITY_ZH[d.city] || d.city || '';
 	if (d.connected) {
 		/* OpenVPN 出口时 colo 是底座的 Cloudflare 机房，和用户看到的出口无关，
 		   所以这里换成「VPN Gate · 国家 · 城市」——节点实际落在哪。 */
 		document.getElementById('cCountry').textContent = d.openvpn
 			? 'VPN Gate · ' + nm + (d.city ? ' · ' + d.city : '')
-			: nm + (d.colo ? ' · ' + d.colo : (iso ? ' · ' + iso : ''));
-		document.getElementById('cFlag').textContent = aceFlag(iso);
+			: edgeName
+				? edgeName + (edgeCity ? ' · ' + edgeCity : (d.colo ? ' · ' + d.colo : ''))
+				: (nm + (d.colo ? ' · ' + d.colo : ''));
+		document.getElementById('cFlag').textContent = aceFlag(d.openvpn ? iso : (edgeIso || iso)) || '🌐';
+		var ccEl = document.getElementById('cCountry');
+		if (ccEl && !d.openvpn) ccEl.title = '隧道接入的 Cloudflare 边缘机房：' + (edgeName || '—')
+			+ (edgeCity ? ' ' + edgeCity : '') + (d.colo ? '（' + d.colo + '）' : '');
 	} else {
-		document.getElementById('cCountry').textContent = '中国 · CN';
-		document.getElementById('cFlag').textContent = '🇨🇳';
+		document.getElementById('cCountry').textContent = '—';
+		document.getElementById('cFlag').textContent = '🌐';
 	}
 	document.getElementById('cLatency').textContent = d.latency ? (d.latency + ' ms') : '—';
 	/* 延迟热力条：<120ms 绿、120–350ms 橙、>350ms 红；宽度按 0–600ms 映射 */
@@ -1320,7 +1342,8 @@ function aceRender(d) {
 	if (geoEl) {
 		if (d.connected && d.exit_ip && iso) {
 			geoEl.textContent = (aceFlag(iso) ? aceFlag(iso) + ' ' : '') + nm;
-			geoEl.title = '该出口 IP 的归属地：' + nm + '（' + iso + '），由引擎经 Cloudflare 实测';
+			geoEl.title = '该出口 IP 的 GeoIP 归属：' + nm + '（' + iso + '），由引擎经 Cloudflare 实测；'
+				+ '与上方边缘机房位置不是一回事';
 			geoEl.style.display = '';
 		} else {
 			geoEl.textContent = '';
