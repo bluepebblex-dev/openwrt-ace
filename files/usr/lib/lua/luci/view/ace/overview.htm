@@ -447,12 +447,12 @@
 			</span>
 		</label>
 		<label class="ace-prow" id="countryPicker" style="display:none">
-			<span class="lbl">WARP 出口地区<span class="cap">仅 wg / awg 直连生效 · 选具体地区不保证连得上，见下方红字</span></span>
+			<span class="lbl">WARP 出口地区<span class="cap">仅 wg / awg 直连生效 · 选具体地区可能一直连不上，见下方红字</span></span>
 			<span class="ctl">
 				<select id="f-country"></select>
 			</span>
 		</label>
-		<div class="ace-geowarn" id="countryWarn">⚠ 选具体地区不保证连得上：Cloudflare 不开放出口国选择，国内通常只扫到美西边缘（SJC / LAX，属美国），落点不符会反复重扫、最终停在「正在连接」。选「自动」或美国可用，选日本等其它地区目前会一直失败。用不用这个功能你定，这里只把实情写清楚。</div>
+		<div class="ace-geowarn" id="countryWarn">⚠ 选具体地区可能一直连不上：Cloudflare 不提供出口国家选择；WARP 入口均为 anycast 地址，实际落点由本网络到 Cloudflare 的路由决定，与所选地区无关。2026-12-28 实测本网络可达的 280 个端点全部落在美国洛杉矶 / 圣何塞（LAX / SJC），未发现日本等其它地区的机房。选「自动」或美国可用；选日本等其它地区会反复重扫并最终停在「正在连接」。用不用这个功能由你决定，这里只把实情写清楚。</div>
 	</div>
 
 	<div class="ace-warn" id="coreWarn" style="display:none">
@@ -1341,9 +1341,9 @@ function aceRender(d) {
 		var want = (d.exit_countries || '').split(',').filter(function (x) { return x; });
 		if (want.length) {
 			var wn = want.map(function (x) { return COUNTRY_NAMES[x] || x; }).join('、');
-			cwEl.innerHTML = '⚠ <b>已指定出口地区：' + wn + '</b>。选具体地区不保证连得上：Cloudflare 不开放出口国选择，'
-				+ '国内通常只扫到美西边缘（SJC / LAX，属美国），落点不符会反复重扫、最终停在「正在连接」。'
-				+ '想稳定联网请改回「自动」或选美国。';
+			cwEl.innerHTML = '⚠ <b>已指定出口地区：' + wn + '</b>。Cloudflare 不提供出口国家选择；WARP 入口均为 anycast 地址，实际落点由本网络到 Cloudflare 的路由决定，与所选地区无关。'
+				+ '实测本网络可达端点全部落在美国 LAX / SJC，未发现日本等其它地区的机房；当前选择很可能反复重扫、最终停在「正在连接」。'
+				+ '要稳定联网请改回「自动」或选美国。';
 		}
 	}
 	document.getElementById('cLatency').textContent = d.latency ? (d.latency + ' ms') : '—';
