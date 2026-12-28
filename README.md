@@ -13,11 +13,13 @@
 [![arch](https://img.shields.io/badge/arch-aarch64__cortex--a53-6e7781?style=flat-square)](#安装)
 [![last commit](https://img.shields.io/github/last-commit/bluepebblex-dev/openwrt-ace?style=flat-square)](https://github.com/bluepebblex-dev/openwrt-ace/commits/main)
 
-[安装](#安装) · [首次连接](#首次连接两步走) · [界面](#界面) · [视觉](#视觉符号从橙色待命到青绿就绪) · [协议](#支持的协议) · [设计取舍](#设计取舍) · [排障](#排障)
+[安装](#安装) · [首次连接](#首次连接两步走) · [界面](#界面) · [视觉](#视觉符号从橙色待命到青绿就绪) · [协议](#支持的协议) · [设计取舍](#设计取舍) · [排障](#排障) · [上游与致谢](#上游与致谢)
 
 </div>
 
 ![ACE 首页：连接状态、ACE 专属内存曲线、一键出国体检与 24h 质量曲线](docs/screenshots/luci-overview-new.png)
+
+> 本项目是 [usque-app](https://github.com/GeorgeXie2333/usque-app) 的 OpenWrt 路由器版，感谢上游作者与贡献者。需要 **Android / Windows / macOS / Linux** 版本请直接去 [上游 Releases](https://github.com/GeorgeXie2333/usque-app/releases) 下载；iOS 见 [usque-ios](https://github.com/huangyebiaoke/usque-ios)。详见[上游与致谢](#上游与致谢)。
 
 ## 为什么是 ACE
 
@@ -53,6 +55,7 @@
 - **🖥️ 界面不将就** —— LuCI 原生两页（首页 / 设置），与 macOS 桌面端同一套布局语言：大圆钮一键连接、阶段进度、实时速率、出口 IP + 国旗 + Cloudflare 机房，不是那种「能用就行」的配置 dump 页。
 - **🩺 连上不等于能用，它自己验给你看** —— 首页「一键测」真发四个请求（YouTube / Google / GitHub / 国内对照）验出口；24h 质量曲线用国内对照当基线，自动标出「跨境波动」还是「本地拥塞」。还有「状态概览」页：24h 流量、一键体检评分、配置快照备份、本地状态问答——不装第三方监控插件也有地方看真相。
 - **🔍 只算自己的内存** —— 首页内存曲线只统计 ACE 自己的引擎与内核（真机约 110 MB），不把 Docker、LuCI 和系统缓存混进来；出问题一眼看出是不是 ACE 吃的。
+- **📦 OpenWrt 24.10 / 25.12 双格式通吃** —— 同一次构建同时产出 `.ipk`（opkg）与 `.apk`（apk v3 / ADB 容器），不靠改后缀糊弄；`install.sh` 自动识别路由器包管理器选包安装，升级两边都保配置。apk 打包用纯 Python 实现，自带结构与摘要自检，不依赖 OpenWrt SDK。
 
 ## 特性
 
@@ -391,6 +394,20 @@ openwrt-ace/
 
 </div>
 
+## 上游与致谢
+
+ACE for OpenWrt 的引擎不是从零造的，它站在开源上游 [**usque-app**](https://github.com/GeorgeXie2333/usque-app) 的肩膀上：
+
+- **上游项目**：[GeorgeXie2333/usque-app](https://github.com/GeorgeXie2333/usque-app)（MIT）—— 非官方的 Cloudflare WARP 客户端，核心是 Rust 写的 MASQUE 引擎（HTTP/3，自动回退 HTTP/2），支持 6 种协议、端点自动扫描与优选、多平台原生界面。
+- **感谢** [@GeorgeXie2333](https://github.com/GeorgeXie2333) 及所有上游贡献者把这么多年积累的 WARP / MASQUE 实现、协议细节与踩坑经验开源出来。没有上游，就没有路由器上的 ACE 引擎。
+- **本仓库做的是**：上游引擎的 Linux / OpenWrt 适配，以及路由器侧独有的东西——procd 服务封装、先验证后接管的 TUN 生命周期、不抢 53 的 DNS 方案、防火墙 zone、LuCI 首页 / 设置 / 状态概览、流量与网络质量历史、ipk / apk 双格式打包。
+
+**需要 Android、Windows、macOS、Linux 版本？直接去上游下载：**
+
+- 安卓 / Android TV、Windows、macOS、Linux 的安装包与更新都在 [usque-app Releases](https://github.com/GeorgeXie2333/usque-app/releases) 发布，功能比路由器版完整得多（系统 VPN、SOCKS5 / HTTP 代理、链式代理、分流规则、21 种语言）。
+- iOS 有社区独立维护的移植版：[huangyebiaoke/usque-ios](https://github.com/huangyebiaoke/usque-ios)，需自行签名安装。
+- 路由器的优势只在「整屋设备零配置接管」——如果只是单台设备要出国，优先用上游的原生客户端，体验更好，也是在支持上游作者。
+
 ## License
 
-MIT。引擎部分源自上游开源实现，路由器侧的服务封装、LuCI 界面与打包脚本为本仓库所有。
+MIT。引擎源自上游 [usque-app](https://github.com/GeorgeXie2333/usque-app)（MIT）；路由器侧的服务封装、LuCI 界面与打包脚本为本仓库所有，同样以 MIT 开放。
