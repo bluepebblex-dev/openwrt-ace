@@ -9,7 +9,7 @@
 [![release](https://img.shields.io/github/v/release/bluepebblex-dev/openwrt-ace?style=flat-square&color=2ea043)](https://github.com/bluepebblex-dev/openwrt-ace/releases)
 [![CI](https://github.com/bluepebblex-dev/openwrt-ace/actions/workflows/ci.yml/badge.svg)](https://github.com/bluepebblex-dev/openwrt-ace/actions/workflows/ci.yml)
 [![license](https://img.shields.io/github/license/bluepebblex-dev/openwrt-ace?style=flat-square)](LICENSE)
-[![platform](https://img.shields.io/badge/OpenWrt-24.10-00a4d8?style=flat-square)](https://openwrt.org)
+[![platform](https://img.shields.io/badge/OpenWrt-24.10%20%2F%2025.12-00a4d8?style=flat-square)](https://openwrt.org)
 [![arch](https://img.shields.io/badge/arch-aarch64__cortex--a53-6e7781?style=flat-square)](#安装)
 [![last commit](https://img.shields.io/github/last-commit/bluepebblex-dev/openwrt-ace?style=flat-square)](https://github.com/bluepebblex-dev/openwrt-ace/commits/main)
 
@@ -91,13 +91,21 @@ ACE 的分流只有一条规则：**出国流量走隧道，国内流量直连**
 
 ## 安装
 
-从 [Releases](https://github.com/bluepebblex-dev/openwrt-ace/releases) 下载两个包，传到路由器装：
+从 [Releases](https://github.com/bluepebblex-dev/openwrt-ace/releases) 下载与固件匹配的两个包，传到路由器装：
+
+**OpenWrt 25.12 及以上（apk）** —— 包为 apk v3 格式，第三方包未用官方私钥签名，本地安装需 `--allow-untrusted`：
+
+```sh
+apk add --allow-untrusted ace-*-r1.apk luci-app-ace-*-r1.apk
+```
+
+**OpenWrt 24.10 及更早（opkg）**：
 
 ```sh
 opkg install ace_*_aarch64_cortex-a53.ipk luci-app-ace_*_all.ipk
 ```
 
-或者用仓库里的脚本一条命令搞定（自动上传 + 安装 + 重启服务）：
+或者用仓库里的脚本一条命令搞定（自动识别路由器的 apk / opkg，上传 + 安装 + 校验）：
 
 ```sh
 ACE_SSH_PASS=路由器密码 ./install.sh 192.168.1.1
@@ -271,7 +279,8 @@ dns-hijack`，在 Linux 上是原生的；改用 TPROXY 要重做一整套 nft �
 `/sys/class/net/br-lan/carrier`：曾经通过、之后连续三次读不到载波，就 `logger` 记一笔再 `reboot`
 ——替人拔电源。只在「通 → 断」时触发，开机没插网线不会乱重启；介意误重启可以设 `none`。
 
-**升级保配置。** conffiles 声明 + prerm/postinst 备份还原双保险，opkg 升级不会把用户改过的
+**升级保配置。** ipk 用 conffiles 声明 + prerm/postinst 备份还原；apk 用 `/lib/apk/packages/ace.conffiles`
+与 `.conffiles_static` + `pre-deinstall`/`post-install` 脚本。双格式都保证升级不会把用户改过的
 `/etc/config/ace` 打回默认值（曾真机实测 `tun=1` 被覆盖归零、整屋静默回到裸 WAN，故修）。
 
 ## 验证
@@ -339,21 +348,29 @@ HK），跟到 `.com.hk` 拿到 200 + 标题即正常，不是故障。
 
 ## 构建
 
-需要 Go 1.21+ 与 python3（打 ipk 用），引擎在仓库内，克隆即可构建，不需要 OpenWrt SDK：
+需要 Go 1.21+ 与 python3，引擎在仓库内，克隆即可构建，不需要 OpenWrt SDK：
 
 ```sh
-./build-ipk.sh              # 默认 aarch64_cortex-a53
+./build-ipk.sh              # 一次产出 ipk（24.10）+ apk（25.12），默认 aarch64_cortex-a53
+./build-apk.sh              # 同上，显式以 25.12 apk 为目标
 VER=1.2.1 ./build-ipk.sh    # 指定版本号
 ```
 
-产物在 `dist/`，`-ldflags "-s -w"` 后引擎约 13.5 MB，ipk 约 5 MB。
+产物在 `dist/`，同时生成 `checksums.txt`。`-ldflags "-s -w"` 后引擎约 13.5 MB，单包约 5 MB。
+无 Go 工具链时，构建脚本会自动复用 `dist/` 里同版本 ipk 中的 `ace-engine`，或用 `ACE_ENGINE_BIN` 指定引擎二进制。
+apk 打包由 `tools/apk_pack.py` 纯 Python 实现（apk v3 / ADB 容器，含 `.list`、`.conffiles`、维护脚本），自带结构与摘要自检；也可用 `python3 tools/apk_pack.py check <包.apk>` 单独校验。
 
 ## 目录结构
 
 ```
 openwrt-ace/
-├── build-ipk.sh              # 不依赖 OpenWrt SDK 直接产出 ipk
-├── install.sh                # 上传 + 安装到路由器
+├── build-ipk.sh              # 不依赖 OpenWrt SDK，同时产出 ipk + apk
+├── build-apk.sh              # OpenWrt 25.12 apk 打包入口
+├── tools/
+│   ├── apk_pack.py           # apk v3（ADB）打包与自检
+│   ├── build_packages.py     # ipk/apk 共用 staging、脚本与元数据
+│   ├── oscp.exp / osh.exp    # SSH 上传与远程执行
+├── install.sh                # 自动识别 apk/opkg，上传 + 安装到路由器
 ├── docs/                     # README 用 logo、截图与概念动画
 │   ├── logo.png              # 项目 logo（ACE × Polaris）
 │   ├── screenshots/          # LuCI 真机截图、架构图
