@@ -125,8 +125,29 @@ ACE_SSH_PASS=路由器密码 ./install.sh 192.168.1.1
 | `ace` | 引擎二进制、init.d、uci 配置 | `mihomo` 可选（没有时在设置页下载，或复用 nikki 自带的） |
 | `luci-app-ace` | LuCI 控制器与页面 | `ace`、`luci-compat` |
 
-> 目前只出 `aarch64_cortex-a53`（mediatek/filogic 等）。其他架构改 `build-ipk.sh` 里的
-> `ARCH` 与 `GOARCH` 即可自行构建，引擎本身是纯 Go 无 CGO。
+> 官方 Release 目前只出 `aarch64_cortex-a53`（mediatek/filogic 等）。**x86_64 等其他架构请自行编译**——
+> 引擎是纯 Go 无 CGO，脚本按 `ARCH` 自动推导 `GOARCH`，不需要 OpenWrt SDK：
+>
+> ```sh
+> # 本机需有 Go（版本 ≥ engine/go.mod 的 go 1.27）和 python3
+> ARCH=x86_64 VER=1.30.1 ./build-ipk.sh
+> ```
+>
+> 一次产出双格式：`dist/ace_1.30.1_x86_64.ipk`、`dist/luci-app-ace_1.30.1_all.ipk`、
+> `dist/ace-1.30.1-r1.apk`、`dist/luci-app-ace-1.30.1-r1.apk`（包内架构字段就是 `x86_64`）。
+>
+> 装到 x86_64 路由器：
+>
+> ```sh
+> # OpenWrt 25.12+
+> apk add --allow-untrusted ace-*-r1.apk luci-app-ace-*-r1.apk
+> # OpenWrt 24.10 及更早
+> opkg install ace_*_x86_64.ipk luci-app-ace_*_all.ipk
+> ```
+>
+> `ARCH` 支持 `aarch64*`→`arm64`、`x86_64*`→`amd64`、`arm_*`→`arm`、`riscv64*`→`riscv64`、
+> `mipsel*`→`mipsle`、`mips*`→`mips`、`i386*`→`386`；其他架构用 `GOARCH=` 显式覆盖。
+> 无 Go 工具链时脚本只会复用 `dist/` 里**同架构**的 ipk 引擎，不会跨架构打包。
 
 ## 首次连接：两步走
 
@@ -351,16 +372,17 @@ HK），跟到 `.com.hk` 拿到 200 + 标题即正常，不是故障。
 
 ## 构建
 
-需要 Go 1.21+ 与 python3，引擎在仓库内，克隆即可构建，不需要 OpenWrt SDK：
+需要 Go（版本 ≥ `engine/go.mod` 的 `go 1.27`）与 python3，引擎在仓库内，克隆即可构建，不需要 OpenWrt SDK：
 
 ```sh
-./build-ipk.sh              # 一次产出 ipk（24.10）+ apk（25.12），默认 aarch64_cortex-a53
-./build-apk.sh              # 同上，显式以 25.12 apk 为目标
-VER=1.2.1 ./build-ipk.sh    # 指定版本号
+./build-ipk.sh                      # 一次产出 ipk（24.10）+ apk（25.12），默认 aarch64_cortex-a53
+ARCH=x86_64 ./build-ipk.sh          # x86_64 软路由：GOARCH 自动取 amd64，产出 *_x86_64 包
+./build-apk.sh                      # 同上，显式以 25.12 apk 为目标
+VER=1.2.1 ARCH=x86_64 ./build-ipk.sh  # 指定版本号与架构
 ```
 
 产物在 `dist/`，同时生成 `checksums.txt`。`-ldflags "-s -w"` 后引擎约 13.5 MB，单包约 5 MB。
-无 Go 工具链时，构建脚本会自动复用 `dist/` 里同版本 ipk 中的 `ace-engine`，或用 `ACE_ENGINE_BIN` 指定引擎二进制。
+无 Go 工具链时，构建脚本只会复用 `dist/` 里**同架构** ipk 中的 `ace-engine`（跨架构会报错，不会把 arm64 引擎打进 x86_64 包），或用 `ACE_ENGINE_BIN` 指定引擎二进制。
 apk 打包由 `tools/apk_pack.py` 纯 Python 实现（apk v3 / ADB 容器，含 `.list`、`.conffiles`、维护脚本），自带结构与摘要自检；也可用 `python3 tools/apk_pack.py check <包.apk>` 单独校验。
 
 ## 目录结构

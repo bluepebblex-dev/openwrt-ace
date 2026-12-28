@@ -13,13 +13,32 @@ VER=${VER:-1.0.0}
 DIST=$ROOT/dist
 STAGE=$ROOT/build
 
+# OpenWrt 包架构 → Go 目标架构。默认按 ARCH 推导，GOARCH= 可显式覆盖。
+case "$ARCH" in
+	aarch64*)              DEFAULT_GOARCH=arm64 ;;
+	x86_64*)               DEFAULT_GOARCH=amd64 ;;
+	i386*|i486*|i686*)     DEFAULT_GOARCH=386 ;;
+	arm_*|arm*)            DEFAULT_GOARCH=arm ;;
+	riscv64*)              DEFAULT_GOARCH=riscv64 ;;
+	mips64el*|mips64le*)   DEFAULT_GOARCH=mips64le ;;
+	mips64*)               DEFAULT_GOARCH=mips64 ;;
+	mipsel*|mipsle*)       DEFAULT_GOARCH=mipsle ;;
+	mips*)                 DEFAULT_GOARCH=mips ;;
+	*)                     DEFAULT_GOARCH= ;;
+esac
+GOARCH=${GOARCH:-$DEFAULT_GOARCH}
+if [ -z "$GOARCH" ]; then
+	echo "未知架构 ARCH=$ARCH，请显式指定 GOARCH（如 GOARCH=amd64）" >&2
+	exit 1
+fi
+
 # 交叉编译需要 go 工具链；默认取 PATH 里的 go，可用 GO= 覆盖。
 GO=${GO:-$(command -v go 2>/dev/null || echo go)}
 
-echo "==> 引擎 (linux/arm64)"
+echo "==> 引擎 (linux/$GOARCH)"
 mkdir -p "$STAGE/bin"
 if command -v "$GO" >/dev/null 2>&1 && [ -d "$SRC" ]; then
-	(cd "$SRC" && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 "$GO" build \
+	(cd "$SRC" && GOOS=linux GOARCH="$GOARCH" CGO_ENABLED=0 "$GO" build \
 		-ldflags "-s -w -X main.version=$VER" -o "$STAGE/bin/ace-engine" .)
 elif [ -n "${ACE_ENGINE_BIN:-}" ] && [ -f "$ACE_ENGINE_BIN" ]; then
 	cp "$ACE_ENGINE_BIN" "$STAGE/bin/ace-engine"
@@ -27,9 +46,10 @@ elif [ -n "${ACE_ENGINE_BIN:-}" ] && [ -f "$ACE_ENGINE_BIN" ]; then
 else
 	# 没有 Go 工具链时复用 dist/ 里现有 ipk 的引擎二进制，保证 apk 与 ipk
 	# 装的是同一份引擎，不需要为了重新打包再装一遍 Go。
-	EXISTING=$(ls -t "$DIST"/ace_*.ipk 2>/dev/null | head -1)
+	# 只复用同架构的包——跨架构复用会把 arm64 引擎打进 x86_64 包。
+	EXISTING=$(ls -t "$DIST"/ace_*_"$ARCH".ipk 2>/dev/null | head -1)
 	if [ -z "$EXISTING" ]; then
-		echo "未找到 go 工具链，也没有可复用的 dist/ace_*.ipk；请安装 Go 或指定 ACE_ENGINE_BIN" >&2
+		echo "未找到 go 工具链，也没有可复用的 dist/ace_*_${ARCH}.ipk；请安装 Go，或指定 ACE_ENGINE_BIN" >&2
 		exit 1
 	fi
 	python3 - "$EXISTING" "$STAGE/bin/ace-engine" <<'PYEX'
