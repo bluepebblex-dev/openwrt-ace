@@ -77,6 +77,10 @@ cp files/etc/config/ace "$STAGE/ace/etc/config/ace"
 cp files/usr/share/ace/run.sh "$STAGE/ace/usr/share/ace/run.sh"
 # 流量采样脚本（crond 每分钟调，写 /etc/ace/diag.db 的 traffic 表）
 cp files/usr/bin/ace-traffic-sample.sh "$STAGE/ace/usr/bin/ace-traffic-sample.sh"
+# 链路地球采集器（procd 随 ace 启停，只读 conntrack + dnsmasq 日志）
+cp files/usr/bin/ace-atlas-collect.sh "$STAGE/ace/usr/bin/ace-atlas-collect.sh"
+mkdir -p "$STAGE/ace/usr/share/ace/atlas"
+cp files/usr/share/ace/atlas/parse.awk "$STAGE/ace/usr/share/ace/atlas/parse.awk"
 
 # --- luci-app-ace ---
 mkdir -p "$STAGE/luci/usr/lib/lua/luci/controller" "$STAGE/luci/usr/lib/lua/luci/view/ace" \
