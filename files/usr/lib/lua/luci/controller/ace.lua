@@ -42,6 +42,7 @@ function index()
 	entry({"admin", "services", "ace", "api", "geo"}, call("api_geo")).leaf = true
 	entry({"admin", "services", "ace", "api", "vpn"}, call("api_vpn")).leaf = true
 	entry({"admin", "services", "ace", "api", "led"}, call("api_led")).leaf = true
+	entry({"admin", "services", "ace", "api", "atlas"}, call("api_atlas")).leaf = true
 end
 
 -- ---------------------------------------------------------------- CSRF
@@ -1391,4 +1392,24 @@ function api_led()
 	end
 	http.prepare_content("application/json")
 	http.write_json({ ok = true, on = (action == "on") })
+end
+
+-- 链路地球的实时访问数据：只读 /tmp/ace-atlas/feed.json（采集器每秒写一次，
+-- 全是内存盘，不碰闪存）。采集器没跑时返回空数组，页面静默退化成静态链路。
+-- 城市归属在客户端查；这里只透传域名、目标 IP、字节数与发生时间。
+local ATLAS_FEED = "/tmp/ace-atlas/feed.json"
+function api_atlas()
+	http.prepare_content("application/json")
+	local raw = fs.readfile(ATLAS_FEED)
+	if not raw or raw == "" then
+		http.write_json({ ts = os.time(), events = {}, active = {}, running = false })
+		return
+	end
+	local ok, data = pcall(function() return require("luci.jsonc").parse(raw) end)
+	if not ok or type(data) ~= "table" then
+		http.write_json({ ts = os.time(), events = {}, active = {}, running = false })
+		return
+	end
+	data.running = true
+	http.write_json(data)
 end

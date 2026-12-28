@@ -291,6 +291,26 @@ traffic_cron_install() {
 	logger -t ace "已安装流量采样定时任务（每分钟）"
 }
 
+# ---------------------------------------------------------------- 链路地球采集器
+# 独立后台循环，只读 conntrack + dnsmasq 日志，输出 /tmp/ace-atlas/feed.json。
+# 用 procd 看护，随 ace 启停；与隧道/防火墙/DNS 完全解耦，不修改任何网络配置。
+atlas_start() {
+	local awkf=/usr/share/ace/atlas/parse.awk
+	[ -x /usr/bin/ace-atlas-collect.sh ] && [ -f "$awkf" ] || return 0
+	for ap in $(ps w | awk '/[a]ce-atlas-collect\.sh/ {print $1}'); do kill $ap 2>/dev/null; done
+	procd_open_instance atlas
+	procd_set_param command /usr/bin/ace-atlas-collect.sh
+	procd_set_param respawn 3600 5 0
+	procd_set_param stdout 0
+	procd_set_param stderr 0
+	procd_close_instance
+}
+
+atlas_stop() {
+	for ap in $(ps w | awk '/[a]ce-atlas-collect\.sh/ {print $1}'); do kill $ap 2>/dev/null; done
+	rm -rf /tmp/ace-atlas
+}
+
 # ---------------------------------------------------------------- 服务主体
 start_service() {
 	take_lock || { logger -t ace "ace: 无法获取锁，启动请求已跳过"; return 1; }
@@ -329,6 +349,7 @@ start_service() {
 	procd_set_param stdout 0
 	procd_set_param stderr 0
 	procd_close_instance
+	atlas_start
 
 	# 就绪钩子只在 TUN 模式下有意义（没有 TUN 就没有要接管的东西）。
 	# 关键:先 drop_lock 再 fork——post_up 是后台长跑(等隧道+探活,几十秒),
@@ -461,6 +482,7 @@ stop_service() {
 	# 残留 up 会让界面永远显示「正在连接」（2026-12-26 19:00 真机事故：
 	# wg 扫描中途被 stop，pending 留在 up，之后点连接被当成已在连接直接返回）。
 	rm -f "$ACE_PENDING" 2>/dev/null
+	atlas_stop
 	drop_lock
 	logger -t ace "服务已停止"
 }
