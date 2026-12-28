@@ -65,6 +65,8 @@ type options struct {
 	full           bool
 	plain          bool
 	emoji          bool
+	// dbPath: MMDB 文件路径，仅 "geoip" 用（-db / -d）。缺省走内置查找顺序。
+	dbPath string
 
 	// Client-core settings (connect / disconnect / status).
 	tunMode   bool

@@ -79,6 +79,8 @@ cp files/usr/share/ace/run.sh "$STAGE/ace/usr/share/ace/run.sh"
 cp files/usr/bin/ace-traffic-sample.sh "$STAGE/ace/usr/bin/ace-traffic-sample.sh"
 # 链路地球采集器（procd 随 ace 启停，只读 conntrack + dnsmasq 日志）
 cp files/usr/bin/ace-atlas-collect.sh "$STAGE/ace/usr/bin/ace-atlas-collect.sh"
+# 地球详情页 lifetime 落盘脚本（采集器每 5 分钟调，写 /etc/ace/atlas/lifetime.tsv）
+cp files/usr/bin/ace-atlas-lifetime.sh "$STAGE/ace/usr/bin/ace-atlas-lifetime.sh"
 mkdir -p "$STAGE/ace/usr/share/ace/atlas"
 cp files/usr/share/ace/atlas/parse.awk "$STAGE/ace/usr/share/ace/atlas/parse.awk"
 

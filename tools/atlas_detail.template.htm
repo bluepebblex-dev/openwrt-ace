@@ -1,0 +1,636 @@
+<%+header%>
+
+<style type="text/css">
+	/* ===== 地球详情页：Apple HIG 风格，一套样式适配亮/暗外观 ===== */
+	.atd-wrap { max-width: 980px; margin: 0 auto; }
+	.atd-hero { display:flex; align-items:center; gap:12px; margin: 4px 0 14px; }
+	.atd-back {
+		display:inline-flex; align-items:center; gap:6px;
+		padding:6px 12px; border-radius:999px; border:1px solid rgba(127,127,127,.22);
+		background:rgba(127,127,127,.06); font-size:13px; color:inherit; text-decoration:none;
+	}
+	.atd-back:active { background:rgba(127,127,127,.14); }
+	.atd-title { font-size:20px; font-weight:650; letter-spacing:-.01em; }
+	.atd-sub { font-size:12.5px; opacity:.62; margin-top:2px; }
+	.atd-hero-txt { flex:1; min-width:0; }
+
+	.atd-main { display:grid; grid-template-columns: 1.15fr .85fr; gap:14px; }
+	@media (max-width:720px){ .atd-main{ grid-template-columns:1fr; } }
+
+	.atd-card {
+		border-radius:18px; border:1px solid rgba(127,127,127,.16);
+		background:rgba(127,127,127,.045); padding:14px 15px; backdrop-filter:blur(8px);
+	}
+	.atd-globe-card { padding:6px; }
+	.atd-globe { position:relative; width:100%; aspect-ratio: 880/560; }
+	.atd-globe canvas { position:absolute; inset:0; width:100%; height:100%; touch-action:none; border-radius:14px; }
+	.atd-globe-tip { position:absolute; left:10px; bottom:9px; font-size:11px; opacity:.6;
+		padding:3px 8px; border-radius:8px; background:rgba(127,127,127,.10); }
+	.atd-globe-ctl { position:absolute; right:10px; bottom:9px; display:flex; gap:5px; }
+	.atd-globe-ctl button {
+		width:30px; height:30px; border-radius:9px; border:1px solid rgba(127,127,127,.2);
+		background:rgba(127,127,127,.08); color:inherit; font-size:15px; line-height:1; cursor:pointer;
+	}
+	.atd-globe-ctl button:active { background:rgba(127,127,127,.18); }
+
+	.atd-side { display:flex; flex-direction:column; gap:12px; }
+
+	/* 进度 */
+	.atd-prog .atd-pct { font-size:30px; font-weight:700; letter-spacing:-.02em; line-height:1; }
+	.atd-prog .atd-pct small { font-size:14px; font-weight:560; opacity:.6; }
+	.atd-prog .atd-progline { font-size:12.5px; opacity:.66; margin:6px 0 10px; }
+	.atd-bar { height:8px; border-radius:5px; background:rgba(127,127,127,.16); overflow:hidden; }
+	.atd-bar i { display:block; height:100%; border-radius:5px;
+		background:linear-gradient(90deg,#f5a623,#f2687e); transition:width .5s ease; }
+	.atd-prog-meta { display:flex; justify-content:space-between; font-size:11.5px; opacity:.6; margin-top:5px; }
+
+	/* 徽章阶梯 */
+	.atd-badges { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; }
+	.atd-badge { text-align:center; padding:9px 4px; border-radius:13px;
+		border:1px solid rgba(127,127,127,.16); background:rgba(127,127,127,.05); }
+	.atd-badge .em { font-size:22px; filter:grayscale(1); opacity:.4; }
+	.atd-badge .nm { font-size:11px; margin-top:4px; opacity:.7; font-weight:560; }
+	.atd-badge .nd { font-size:10px; opacity:.45; margin-top:1px; }
+	.atd-badge.got { border-color:rgba(245,166,35,.55); background:rgba(245,166,35,.10); }
+	.atd-badge.got .em { filter:none; opacity:1; }
+	.atd-badge.got .nd { color:#f5a623; opacity:.95; }
+
+	/* 极地打卡 */
+	.atd-polar-h { font-size:13px; font-weight:650; margin-bottom:9px; display:flex; align-items:center; gap:7px; }
+	.atd-polar-h .sub { font-weight:400; font-size:11px; opacity:.6; }
+	.atd-poles { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+	.atd-pole { border-radius:13px; border:1px dashed rgba(127,127,127,.3); padding:10px; text-align:center;
+		background:rgba(127,127,127,.04); }
+	.atd-pole .em { font-size:24px; filter:grayscale(1); opacity:.4; }
+	.atd-pole .nm { font-size:12.5px; font-weight:600; margin-top:3px; }
+	.atd-pole .st { font-size:10.5px; opacity:.55; margin-top:2px; }
+	.atd-pole button { margin-top:8px; font-size:11.5px; padding:5px 12px; border-radius:999px;
+		border:1px solid rgba(96,150,220,.5); background:rgba(96,150,220,.14); color:inherit; cursor:pointer; }
+	.atd-pole button:active { background:rgba(96,150,220,.26); }
+	.atd-pole.done { border-style:solid; border-color:rgba(96,150,220,.5); background:rgba(96,150,220,.12); }
+	.atd-pole.done .em { filter:none; opacity:1; }
+	.atd-pole.done .st { color:#5a8fd0; opacity:1; }
+	.atd-pole.done button { display:none; }
+
+	/* 今日出国 + 热力 */
+	.atd-today .atd-tnum { font-size:24px; font-weight:700; }
+	.atd-today .atd-tnum small { font-size:13px; font-weight:560; opacity:.6; }
+	.atd-today .atd-tsub { font-size:11.5px; opacity:.6; margin:3px 0 10px; }
+	.atd-heat { display:flex; gap:2px; height:26px; align-items:flex-end; }
+	.atd-heat i { flex:1; border-radius:2px 2px 0 0; background:rgba(242,104,126,.35); min-height:2px; transition:height .4s; }
+	.atd-heat i.hot { background:linear-gradient(180deg,#f5a623,#f2687e); }
+	.atd-heattrack { display:flex; justify-content:space-between; font-size:9.5px; opacity:.45; margin-top:3px; }
+
+	/* 城市护照 */
+	.atd-pass-h { font-size:13px; font-weight:650; margin-bottom:8px; }
+	.atd-pass { display:flex; flex-direction:column; gap:5px; max-height:210px; overflow-y:auto; }
+	.atd-pass-row { display:flex; align-items:center; gap:9px; padding:7px 9px; border-radius:11px;
+		background:rgba(127,127,127,.05); border:1px solid rgba(127,127,127,.1); }
+	.atd-pass-row .fl { font-size:18px; }
+	.atd-pass-row .cc { font-size:13px; font-weight:600; flex:1; min-width:0; }
+	.atd-pass-row .cc small { display:block; font-weight:400; font-size:10px; opacity:.5; }
+	.atd-pass-row .tm { font-size:11px; opacity:.6; text-align:right; font-variant-numeric:tabular-nums; }
+	.atd-pass-empty { font-size:12px; opacity:.55; padding:10px 4px; }
+
+	/* 未点亮 */
+	.atd-rest-h { font-size:13px; font-weight:650; margin-bottom:7px; }
+	.atd-rest-h span { font-weight:400; font-size:11px; opacity:.55; }
+	.atd-rest { display:flex; flex-wrap:wrap; gap:4px; max-height:120px; overflow-y:auto; }
+	.atd-rest b { font-size:10.5px; font-weight:560; padding:3px 7px; border-radius:7px;
+		background:rgba(127,127,127,.08); border:1px solid rgba(127,127,127,.12); opacity:.62; }
+
+	.atd-foot { text-align:center; font-size:11px; opacity:.5; margin:16px 0 4px; }
+	.atd-spin { display:inline-block; width:12px; height:12px; border-radius:50%;
+		border:2px solid rgba(127,127,127,.3); border-top-color:rgba(127,127,127,.7); animation:atds .8s linear infinite; }
+	@keyframes atds { to { transform:rotate(360deg); } }
+</style>
+
+<div class="atd-wrap">
+	<div class="atd-hero">
+		<a class="atd-back" href="<%=url('admin/services/ace')%>">
+			<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+			返回
+		</a>
+		<div class="atd-hero-txt">
+			<div class="atd-title">地球详情</div>
+			<div class="atd-sub" id="atdSub">每一次出网，都点亮地球的一块</div>
+		</div>
+	</div>
+
+	<div class="atd-main">
+		<div class="atd-card atd-globe-card">
+			<div class="atd-globe">
+				<canvas id="atdGlobe"></canvas>
+				<div class="atd-globe-tip" id="atdTip">暖色 = 已点亮 · 拖动旋转 / 滚轮缩放</div>
+				<div class="atd-globe-ctl">
+					<button type="button" id="atdZin" title="放大" aria-label="放大">+</button>
+					<button type="button" id="atdZout" title="缩小" aria-label="缩小">−</button>
+					<button type="button" id="atdZReset" title="复位" aria-label="复位">1:1</button>
+				</div>
+			</div>
+		</div>
+
+		<div class="atd-side">
+			<div class="atd-card atd-prog">
+				<div class="atd-pct"><span id="atdPct">—</span><small> %</small></div>
+				<div class="atd-progline">你已经到过地球的 <b id="atdLit">—</b> 国 / <span id="atdDenom">—</span></div>
+				<div class="atd-bar"><i id="atdBar" style="width:0%"></i></div>
+				<div class="atd-prog-meta"><span>已点亮</span><span id="atdRestTop">— 未点亮</span></div>
+			</div>
+
+			<div class="atd-card">
+				<div class="atd-badges" id="atdBadges"></div>
+			</div>
+
+			<div class="atd-card">
+				<div class="atd-polar-h">🧊 带你去两极 <span class="sub">点一下，去真实极地站点打卡</span></div>
+				<div class="atd-poles">
+					<div class="atd-pole" id="atdPoleS">
+						<div class="em">🐧</div>
+						<div class="nm">南极洲</div>
+						<div class="st" id="atdPoleSSt">还没去过</div>
+						<button type="button" onclick="atdStamp('south')">去南极打卡</button>
+					</div>
+					<div class="atd-pole" id="atdPoleN">
+						<div class="em">🦌</div>
+						<div class="nm">北极圈</div>
+						<div class="st" id="atdPoleNSt">还没去过</div>
+						<button type="button" onclick="atdStamp('north')">去北极打卡</button>
+					</div>
+				</div>
+			</div>
+
+			<div class="atd-card atd-today">
+				<div class="atd-tnum"><span id="atdToday">—</span><small> 国 · 今日出网</small></div>
+				<div class="atd-tsub">今天各小时点亮国家数（24 格）</div>
+				<div class="atd-heat" id="atdHeat"></div>
+				<div class="atd-heattrack"><span>0时</span><span>6时</span><span>12时</span><span>18时</span><span>23时</span></div>
+			</div>
+
+			<div class="atd-card">
+				<div class="atd-pass-h">📮 城市护照 · 已点亮 <span id="atdPassCnt"></span></div>
+				<div class="atd-pass" id="atdPass"></div>
+			</div>
+
+			<div class="atd-card">
+				<div class="atd-rest-h">🌫 还没点亮 <span id="atdRestCnt"></span></div>
+				<div class="atd-rest" id="atdRest"></div>
+			</div>
+		</div>
+	</div>
+
+	<div class="atd-foot">powered by ACE ♥️ &amp; Polaris ✨</div>
+</div>
+
+<script type="text/javascript">
+var ACE_DETAIL = '<%=url("admin/services/ace/api/atlas-detail")%>';
+var ACE_STAMP  = '<%=url("admin/services/ace/api/atlas-stamp")%>';
+var ACE_TOKEN  = '<%=context.authtoken or ""%>';
+var ATL_POLAR_URL = { south: 'https://ats.aq', north: 'https://unis.no' };
+var ATL_BADGE_EM = { starter:'🌱', voyager:'🧭', half:'🌍', globetrotter:'🏆' };
+
+/* ===== 国旗：cc -> emoji（region indicator）；xx/未知给 🌐 ===== */
+function atdFlag(cc) {
+	if (!cc || cc === 'xx') return '🌐';
+	var s = '', i, c;
+	for (i = 0; i < cc.length && i < 2; i++) { c = cc.charCodeAt(i); if (c >= 65 && c <= 90) s += String.fromCodePoint(0x1F1A5 + c - 65); }
+	return s;
+}
+
+/* ===== 点亮数据（轮询 detail 接口填充）===== */
+var LIT = {};            /* cc -> { first, total } */
+var POLAR = { south: false, north: false, south_date: '', north_date: '' };
+var HEAT = [];           /* 24 */
+var HEATMAX = 1;
+var TODAY_CC = 0;
+var DENOM = %%DENOM%%;
+var BADGES = [];
+var REST = [];           /* 未点亮 cc 列表 */
+
+/* 点亮地球：cc 中心点表（[lon,lat,中文名]），aq 单独当南极意象点 */
+var CC = %%CCTABLE%%;
+CC.AQ = [10.0, -75.0, '南极洲'];   /* 极地意象点，不进分母 */
+
+/* ===== 地球渲染（复用链路地球的 LAND 点云 + 正射投影，视角换成「点亮」）===== */
+(function () {
+	var cvs = document.getElementById('atdGlobe');
+	if (!cvs) return;
+	var ctx = cvs.getContext('2d');
+	var W = 880, H = 560, cx = W / 2, cy = H / 2, R = 232;
+	var zoom = 1, zoomT = 1, RZ = R, ZMIN = 1, ZMAX = 4.2;
+	var K = 1, KS = 1;
+
+	const LAND=%%LAND%%;
+	function inRing(x, y, ring) {
+		var inside = false;
+		for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+			var xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+			if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+		}
+		return inside;
+	}
+	var bbox = LAND.map(function (r) {
+		var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+		for (var i = 0; i < r.length; i++) {
+			var p = r[i];
+			if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0];
+			if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1];
+		}
+		return [x0, x1, y0, y1];
+	});
+	function isLand(lon, lat) {
+		for (var c = 0; c < 3; c++) {
+			var x = lon + (c === 1 ? 360 : (c === 2 ? -360 : 0));
+			for (var k = 0; k < LAND.length; k++) {
+				var b = bbox[k];
+				if (x < b[0] || x > b[1] || lat < b[2] || lat > b[3]) continue;
+				if (inRing(x, lat, LAND[k])) return true;
+			}
+		}
+		return false;
+	}
+	var DOTS = [], STEP = 2.35;
+	for (var lat0 = 79; lat0 >= -56; lat0 -= STEP) {
+		var n0 = Math.max(1, Math.round(360 * Math.cos(lat0 * Math.PI / 180) / STEP));
+		for (var i0 = 0; i0 < n0; i0++) {
+			var lon0 = -180 + (i0 + 0.5) * 360 / n0;
+			if (!isLand(lon0, lat0)) continue;
+			var phi0 = lat0 * Math.PI / 180, lam0 = lon0 * Math.PI / 180;
+			DOTS.push({ x: Math.cos(phi0) * Math.sin(lam0), y: Math.sin(phi0), z: Math.cos(phi0) * Math.cos(lam0) });
+		}
+	}
+
+	var TILT = 22 * Math.PI / 180, cosT = Math.cos(TILT), sinT = Math.sin(TILT);
+	var rot = -2.86, SPIN = 2 * Math.PI / 48;
+	var dragging = false, vel = 0, reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	function project(v) {
+		var x1 = v.x * Math.cos(rot) + v.z * Math.sin(rot);
+		var z1 = -v.x * Math.sin(rot) + v.z * Math.cos(rot);
+		var y2 = v.y * cosT - z1 * sinT;
+		var z2 = v.y * sinT + z1 * cosT;
+		return { x: cx + RZ * x1, y: cy - RZ * y2, z: z2 };
+	}
+	function llv(lon, lat) {
+		var phi = lat * Math.PI / 180, lam = lon * Math.PI / 180;
+		return { x: Math.cos(phi) * Math.sin(lam), y: Math.sin(phi), z: Math.cos(phi) * Math.cos(lam) };
+	}
+
+	var PAL = {};
+	function readPal() {
+		var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+		PAL = dark ? {
+			s0: '#3a3f48', s1: '#262a31', s2: '#16191d',
+			grat: 'rgba(255,255,255,.07)', dot: [206, 214, 226],
+			edge: 'rgba(255,255,255,.12)', halo: 'rgba(18,20,24,.92)',
+			lbl: '#eef1f5', lblStroke: 'rgba(18,20,24,.9)'
+		} : {
+			s0: '#fffefb', s1: '#f3efe5', s2: '#e3ddcd',
+			grat: 'rgba(26,25,22,.07)', dot: [62, 59, 53],
+			edge: 'rgba(26,25,22,.10)', halo: 'rgba(255,254,251,.92)',
+			lbl: '#1a1916', lblStroke: 'rgba(255,254,251,.9)'
+		};
+	}
+	readPal();
+	if (window.matchMedia) {
+		var mq = window.matchMedia('(prefers-color-scheme: dark)');
+		if (mq.addEventListener) mq.addEventListener('change', readPal);
+		else if (mq.addListener) mq.addListener(readPal);
+	}
+
+	function resize() {
+		var dpr = Math.min(window.devicePixelRatio || 1, 2);
+		var w = cvs.clientWidth || 880;
+		K = Math.max(1, Math.min(2.4, W / w));
+		KS = Math.pow(K, 0.55);
+		cvs.width = Math.round(w * dpr);
+		cvs.height = Math.round(w * H / W * dpr);
+		ctx.setTransform(dpr * w / W, 0, 0, dpr * w / W, 0, 0);
+	}
+	window.addEventListener('resize', resize);
+	resize();
+
+	function graticule() {
+		ctx.strokeStyle = PAL.grat; ctx.lineWidth = 1; ctx.beginPath();
+		for (var la = -60; la <= 60; la += 30) {
+			var on = false;
+			for (var lo = -180; lo <= 180; lo += 4) {
+				var p = project(llv(lo, la));
+				if (p.z > 0.01) { on ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); on = true; } else on = false;
+			}
+		}
+		for (var lo2 = -180; lo2 < 180; lo2 += 30) {
+			var on2 = false;
+			for (var la2 = -75; la2 <= 85; la2 += 4) {
+				var q = project(llv(lo2, la2));
+				if (q.z > 0.01) { on2 ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); on2 = true; } else on2 = false;
+			}
+		}
+		ctx.stroke();
+	}
+
+	/* 点亮国家点：暖色发光，按累计次数微缩放 */
+	function drawLit() {
+		var front = [];
+		for (var cc in LIT) {
+			var e = LIT[cc], c = CC[cc];
+			if (!c) continue;
+			var p = project(llv(c[0], c[1]));
+			if (p.z <= 0.03) continue;
+			front.push({ cc: cc, e: e, p: p, z: p.z });
+		}
+		front.sort(function (a, b) { return a.z - b.z; });   /* 远的先画 */
+		var showLbl = zoom >= 1.15;
+		for (var i = 0; i < front.length; i++) {
+			var o = front[i], pt = o.p;
+			var aa = Math.min(1, (o.z - 0.03) / 0.2);
+			var mag = 1 + Math.min(1, Math.log10(1 + o.e.total) / 4) * 0.6;   /* 次数越多点越大 */
+			var r = 4.2 * mag * Math.pow(zoom, 0.45) * KS;
+			ctx.save();
+			ctx.globalAlpha = aa;
+			/* 外发光 */
+			var g = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, r * 3.4);
+			g.addColorStop(0, 'rgba(245,166,35,.55)');
+			g.addColorStop(0.5, 'rgba(242,104,126,.18)');
+			g.addColorStop(1, 'rgba(242,104,126,0)');
+			ctx.beginPath(); ctx.arc(pt.x, pt.y, r * 3.4, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+			/* 实心点 */
+			ctx.beginPath(); ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+			ctx.fillStyle = '#f5a623'; ctx.fill();
+			ctx.lineWidth = 1.2 * KS; ctx.strokeStyle = PAL.halo; ctx.stroke();
+			/* 标签 */
+			if (showLbl && o.e.total >= 1) {
+				var name = (CC[o.cc] && CC[o.cc][2]) || o.cc;
+				ctx.font = '600 ' + (10.5 * K).toFixed(1) + 'px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+				ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+				var ly = pt.y - r - 4 * K;
+				ctx.lineWidth = 3.2 * K; ctx.strokeStyle = PAL.lblStroke; ctx.lineJoin = 'round';
+				ctx.strokeText(name, pt.x, ly); ctx.fillStyle = PAL.lbl; ctx.fillText(name, pt.x, ly);
+			}
+			ctx.restore();
+		}
+	}
+
+	/* 极地意象点：南/北，未打卡=暗灰圈，已打卡=冰蓝实心 */
+	function drawPolar() {
+		var pts = [
+			{ key: 'south', lon: 10.0, lat: -75.0, em: '🐧' },
+			{ key: 'north', lon: 15.0, lat: 78.0, em: '🦌' }
+		];
+		for (var i = 0; i < pts.length; i++) {
+			var t = pts[i], p = project(llv(t.lon, t.lat));
+			if (p.z <= 0.03) continue;
+			var on = POLAR[t.key];
+			var aa = Math.min(1, (p.z - 0.03) / 0.2);
+			ctx.save(); ctx.globalAlpha = aa;
+			var r = 5 * Math.pow(zoom, 0.45) * KS;
+			if (on) {
+				var g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3);
+				g.addColorStop(0, 'rgba(96,150,220,.6)');
+				g.addColorStop(1, 'rgba(96,150,220,0)');
+				ctx.beginPath(); ctx.arc(p.x, p.y, r * 3, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+				ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+				ctx.fillStyle = '#5a8fd0'; ctx.fill();
+			} else {
+				ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+				ctx.setLineDash([3 * KS, 3 * KS]);
+				ctx.lineWidth = 1.4 * KS; ctx.strokeStyle = 'rgba(127,127,127,.5)'; ctx.stroke();
+				ctx.setLineDash([]);
+			}
+			ctx.restore();
+		}
+	}
+
+	function draw() {
+		ctx.clearRect(0, 0, W, H);
+		RZ = R * zoom;
+		var g = ctx.createRadialGradient(cx - RZ * 0.38, cy - RZ * 0.42, RZ * 0.08, cx, cy, RZ * 1.02);
+		g.addColorStop(0, PAL.s0); g.addColorStop(0.55, PAL.s1); g.addColorStop(1, PAL.s2);
+		ctx.beginPath(); ctx.arc(cx, cy, RZ, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+
+		ctx.save();
+		ctx.beginPath(); ctx.arc(cx, cy, RZ, 0, Math.PI * 2); ctx.clip();
+		graticule();
+		var dc = PAL.dot;
+		for (var i = 0; i < DOTS.length; i++) {
+			var d = DOTS[i], p = project(d);
+			if (p.z <= 0.03) continue;
+			var dr = 1.18 * Math.pow(zoom, 0.42) * KS * (0.55 + 0.45 * p.z);
+			ctx.beginPath(); ctx.arc(p.x, p.y, dr, 0, Math.PI * 2);
+			ctx.fillStyle = 'rgba(' + dc[0] + ',' + dc[1] + ',' + dc[2] + ',' + (0.20 + 0.62 * Math.pow(p.z, 0.7)).toFixed(3) + ')';
+			ctx.fill();
+		}
+		drawPolar();
+		drawLit();
+		ctx.restore();
+
+		ctx.beginPath(); ctx.arc(cx, cy, RZ, 0, Math.PI * 2);
+		ctx.strokeStyle = PAL.edge; ctx.lineWidth = 1; ctx.stroke();
+	}
+
+	var ptrs = {}, pinchDist = 0, lastX = 0, lastT = 0;
+	function setZoom(z) { zoomT = Math.max(ZMIN, Math.min(ZMAX, z)); }
+	cvs.addEventListener('pointerdown', function (e) {
+		ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+		try { cvs.setPointerCapture(e.pointerId); } catch (_) {}
+		if (Object.keys(ptrs).length === 1) { dragging = true; lastX = e.clientX; lastT = performance.now(); vel = 0; }
+		else if (Object.keys(ptrs).length === 2) {
+			dragging = false;
+			var p = []; for (var k in ptrs) p.push(ptrs[k]);
+			pinchDist = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+		}
+	});
+	cvs.addEventListener('pointermove', function (e) {
+		if (!ptrs[e.pointerId]) return;
+		ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+		var ids = Object.keys(ptrs);
+		if (ids.length === 2) {
+			var p = [], p2 = []; for (var k in ptrs) p.push(ptrs[k]);
+			var d2 = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+			if (pinchDist > 0 && d2 > 0) { setZoom(zoomT * d2 / pinchDist); pinchDist = d2; }
+			return;
+		}
+		if (!dragging) return;
+		var now = performance.now();
+		var d = (e.clientX - lastX) * 0.5 * W / (cvs.clientWidth || W) * 0.006;
+		rot += d;
+		var dt = (now - lastT) / 1000;
+		if (dt > 0.001) vel = d / dt;
+		lastX = e.clientX; lastT = now;
+	});
+	function endDrag(e) {
+		if (e && e.pointerId !== undefined) delete ptrs[e.pointerId];
+		var ids = Object.keys(ptrs);
+		if (ids.length < 2) pinchDist = 0;
+		if (ids.length === 0) dragging = false;
+		else if (ids.length === 1) { lastX = ptrs[ids[0]].x; lastT = performance.now(); vel = 0; dragging = true; }
+	}
+	cvs.addEventListener('pointerup', endDrag);
+	cvs.addEventListener('pointercancel', endDrag);
+	cvs.addEventListener('wheel', function (e) {
+		e.preventDefault();
+		var k = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016));
+		setZoom(zoomT * k);
+	}, { passive: false });
+	cvs.addEventListener('dblclick', function () { setZoom(1); });
+	var zin = document.getElementById('atdZin'), zout = document.getElementById('atdZout'), zreset = document.getElementById('atdZReset');
+	if (zin) zin.addEventListener('click', function () { setZoom(zoomT * 1.35); });
+	if (zout) zout.addEventListener('click', function () { setZoom(zoomT / 1.35); });
+	if (zreset) zreset.addEventListener('click', function () { setZoom(1); });
+
+	var prev = performance.now(), fpsGate = 0;
+	function tick(now) {
+		requestAnimationFrame(tick);
+		if (document.hidden) { prev = now; return; }
+		if (now - fpsGate < 32) return;
+		fpsGate = now;
+		var dt = Math.min((now - prev) / 1000, 0.05); prev = now;
+		zoom += (zoomT - zoom) * Math.min(1, dt * 14);
+		if (Math.abs(zoomT - zoom) < 0.0005) zoom = zoomT;
+		if (!dragging) {
+			if (Math.abs(vel) > 0.05 && !reduce) { rot += vel * dt; vel *= Math.exp(-dt * 1.5); }
+			else if (!reduce) rot += SPIN * dt;
+		}
+		draw();
+	}
+	requestAnimationFrame(tick);
+})();
+
+/* ===== 页面填充（轮询 detail）===== */
+function atdFillRest() {
+	var lit = LIT, rest = [], cc, i;
+	for (cc in CC) {
+		if (cc === 'AQ') continue;
+		if (!lit[cc]) rest.push(cc);
+	}
+	rest.sort(function (a, b) { return (CC[a][2] > CC[b][2]) ? 1 : -1; });
+	REST = rest;
+	var el = document.getElementById('atdRest');
+	el.innerHTML = '';
+	for (i = 0; i < rest.length; i++) {
+		var b = document.createElement('b');
+		b.textContent = CC[rest[i]][2];
+		el.appendChild(b);
+	}
+	var rc = document.getElementById('atdRestCnt');
+	if (rc) rc.textContent = '· 还剩 ' + rest.length + ' 个';
+	var rt = document.getElementById('atdRestTop');
+	if (rt) rt.textContent = rest.length + ' 未点亮';
+}
+
+function atdRender() {
+	var lit = 0, cc;
+	for (cc in LIT) lit++;
+	var pct = lit ? Math.round(lit * 10000 / DENOM) / 100 : 0;
+	document.getElementById('atdPct').textContent = pct;
+	document.getElementById('atdLit').textContent = lit;
+	document.getElementById('atdDenom').textContent = DENOM;
+	document.getElementById('atdBar').style.width = (lit * 100 / DENOM) + '%';
+
+	/* 徽章 */
+	var bh = document.getElementById('atdBadges');
+	bh.innerHTML = '';
+	for (var i = 0; i < BADGES.length; i++) {
+		var bd = BADGES[i];
+		var d = document.createElement('div');
+		d.className = 'atd-badge' + (bd.got ? ' got' : '');
+		d.innerHTML = '<div class="em">' + (ATL_BADGE_EM[bd.key] || '🏅') + '</div>'
+			+ '<div class="nm">' + bd.name + '</div>'
+			+ '<div class="nd">' + (bd.got ? '已达成' : bd.need + ' 国') + '</div>';
+		bh.appendChild(d);
+	}
+
+	/* 极地 */
+	var ps = document.getElementById('atdPoleS'), pn = document.getElementById('atdPoleN');
+	ps.className = 'atd-pole' + (POLAR.south ? ' done' : '');
+	pn.className = 'atd-pole' + (POLAR.north ? ' done' : '');
+	document.getElementById('atdPoleSSt').textContent = POLAR.south ? '已打卡 · ' + POLAR.south_date : '还没去过';
+	document.getElementById('atdPoleNSt').textContent = POLAR.north ? '已打卡 · ' + POLAR.north_date : '还没去过';
+
+	/* 今日 */
+	document.getElementById('atdToday').textContent = TODAY_CC;
+	var heat = document.getElementById('atdHeat');
+	heat.innerHTML = '';
+	for (var h = 0; h < 24; h++) {
+		var v = HEAT[h] || 0;
+		var bar = document.createElement('i');
+		var hh = v ? Math.max(18, v * 100 / HEATMAX) : 6;
+		bar.style.height = hh + '%';
+		if (v >= HEATMAX && v > 0) bar.className = 'hot';
+		bar.title = h + '时 · ' + v + ' 国';
+		heat.appendChild(bar);
+	}
+
+	/* 护照 */
+	var pc = document.getElementById('atdPassCnt');
+	pc.textContent = '· ' + lit + ' 国';
+	var pass = document.getElementById('atdPass');
+	pass.innerHTML = '';
+	var rows = [];
+	for (cc in LIT) rows.push({ cc: cc, first: LIT[cc].first, total: LIT[cc].total });
+	rows.sort(function (a, b) { return b.total - a.total; });
+	if (!rows.length) {
+		pass.innerHTML = '<div class="atd-pass-empty">还没点亮任何国家 —— 连着网、访问点东西，地球就会开始亮。</div>';
+	} else {
+		for (var r = 0; r < rows.length; r++) {
+			var e = rows[r];
+			var nm = (CC[e.cc] && CC[e.cc][2]) || e.cc;
+			var d2 = document.createElement('div');
+			d2.className = 'atd-pass-row';
+			d2.innerHTML = '<span class="fl">' + atdFlag(e.cc) + '</span>'
+				+ '<span class="cc">' + nm + '<small>' + e.cc + ' · 首亮 ' + (e.first || '—') + '</small></span>'
+				+ '<span class="tm">' + e.total + ' 次</span>';
+			pass.appendChild(d2);
+		}
+	}
+
+	atdFillRest();
+}
+
+var atdBusy = false;
+function atdPoll() {
+	if (atdBusy || document.hidden) return;
+	atdBusy = true;
+	var x = new XMLHttpRequest();
+	x.open('GET', ACE_DETAIL + '?t=' + Date.now(), true);
+	x.timeout = 4000;
+	x.onreadystatechange = function () {
+		if (x.readyState !== 4) return;
+		atdBusy = false;
+		if (x.status !== 200) return;
+		var d;
+		try { d = JSON.parse(x.responseText); } catch (e) { return; }
+		if (!d || !d.ok) return;
+		LIT = {};
+		var cs = d.countries || [];
+		/* cc 来自 MaxMind 是小写（cn/us），CC 表 key 是大写（CN/US）——这里统一大写，
+		   否则地球点/护照名/国旗/未点亮列表全对不上。 */
+		for (var i = 0; i < cs.length; i++) LIT[String(cs[i].cc).toUpperCase()] = { first: cs[i].first, total: cs[i].total };
+		POLAR = d.polar || POLAR;
+		HEAT = d.heat_today || [];
+		HEATMAX = d.heat_max || 1;
+		TODAY_CC = d.today_cc || 0;
+		BADGES = d.badges || [];
+		atdRender();
+	};
+	x.send();
+}
+function atdStamp(pole) {
+	/* 先打卡（POST+CSRF），成功后打开真实极地站点让用户「真的去」 */
+	var x = new XMLHttpRequest();
+	x.open('POST', ACE_STAMP, true);
+	x.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+	x.timeout = 5000;
+	x.onreadystatechange = function () {
+		if (x.readyState !== 4) return;
+		var d = {};
+		try { d = JSON.parse(x.responseText); } catch (e) {}
+		if (d && d.ok) atdPoll();
+	};
+	x.send('pole=' + pole + '&token=' + encodeURIComponent(ACE_TOKEN));
+	window.open(ATL_POLAR_URL[pole], '_blank');
+}
+atdPoll();
+setInterval(atdPoll, 5000);
+</script>
+
+<%+footer%>

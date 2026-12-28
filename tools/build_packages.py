@@ -99,6 +99,8 @@ postinst = r"""#!/bin/sh
 [ -x /usr/bin/ace-engine ] || chmod 755 /usr/bin/ace-engine
 [ -x /etc/init.d/ace ] || chmod 755 /etc/init.d/ace
 [ -x /usr/share/ace/run.sh ] || chmod 755 /usr/share/ace/run.sh
+[ -x /usr/bin/ace-atlas-collect.sh ] || chmod 755 /usr/bin/ace-atlas-collect.sh
+[ -x /usr/bin/ace-atlas-lifetime.sh ] || chmod 755 /usr/bin/ace-atlas-lifetime.sh
 mkdir -p /etc/ace
 # 旧版 xehn → ace 一次性迁移：搬配置、搬数据目录、清旧防火墙 zone。
 # 只在旧配置存在且新配置还没生成时做，避免覆盖用户已经改过的新配置。

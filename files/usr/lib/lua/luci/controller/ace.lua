@@ -26,6 +26,10 @@ function index()
 	page.order = 60
 	page.icon = "luci-icon-luci-app-ace"
 
+	-- 地球详情页（点亮国家 / 护照 / 徽章 / 极地打卡）。独立 template 页，
+	-- 数据走 api/atlas-detail（读 lifetime.tsv）。order 99 排在设置后面。
+	entry({"admin", "services", "ace", "atlas"}, template("ace/atlas_detail"), _("地球详情"), 99)
+
 	entry({"admin", "services", "ace", "settings"}, template("ace/settings"), _("设置"), 10)
 	entry({"admin", "services", "ace", "api", "status"}, call("api_status")).leaf = true
 	entry({"admin", "services", "ace", "api", "diagnose"}, call("api_diagnose")).leaf = true
@@ -43,6 +47,11 @@ function index()
 	entry({"admin", "services", "ace", "api", "vpn"}, call("api_vpn")).leaf = true
 	entry({"admin", "services", "ace", "api", "led"}, call("api_led")).leaf = true
 	entry({"admin", "services", "ace", "api", "atlas"}, call("api_atlas")).leaf = true
+	-- 地球详情页：detail 读 lifetime.tsv 聚合（只读 GET），stamp 极地打卡
+	-- （写 POST+CSRF）。不嵌套在 api/atlas 下——它已是 leaf，LuCI 不允 leaf
+	-- 再挂子节点，平级命名避免 dispatcher 冲突。
+	entry({"admin", "services", "ace", "api", "atlas-detail"}, call("api_atlas_detail")).leaf = true
+	entry({"admin", "services", "ace", "api", "atlas-stamp"}, call("api_atlas_stamp")).leaf = true
 end
 
 -- ---------------------------------------------------------------- CSRF
@@ -1413,4 +1422,178 @@ function api_atlas()
 	end
 	data.running = true
 	http.write_json(data)
+end
+
+-- ---------------------------------------------------------------- 地球详情页
+-- 点亮国家 / 今日出国 / 未点亮 / 南北极打卡 / 全球旅行家徽章。
+--
+-- 数据真源是 lifetime.tsv（唯一碰闪盘的 atlas 组件，采集器每 5 分钟 flush）。
+-- detail 只读它做内存聚合，不再起进程；前端拿到的就是「已点亮集合 + 每国累计
+-- + 24h 热力 + 徽章达成」，不重复碰文件。
+--
+-- 分母 = 前端 atlas_detail.htm 的 CC 表可点亮国家数（当前 249 = ISO 250 国家码 − aq 南极）。
+-- aq 走极地打卡不进分母；已点亮计数排除 xx（未识别），否则「未识别」占一个名额。
+-- ⚠ DENOM 与最高徽章 need 必须和前端 CC 表国家数（tools/make_atlas_detail.py 的 CC，去 aq）同步：
+-- 改国家表要同步改这两处，否则「全亮」时进度差一截、全球旅行家徽章永远差 1 国拿不到
+-- （lit 顶天 = CC 表可点亮国家数）。
+-- 徽章档位 5 / 15 / 40 / 249（全亮）：入门 / 小有名气 / 半个地球 / 全球旅行家。
+local ATLAS_LIFETIME = "/etc/ace/atlas/lifetime.tsv"
+local ATLAS_LIFETIME_BIN = "/usr/bin/ace-atlas-lifetime.sh"
+local ATLAS_DENOM = 249
+local ATLAS_BADGES = {
+	{ need = 5,   key = "starter",  name = "初来乍到" },
+	{ need = 15,  key = "voyager",  name = "小有名气" },
+	{ need = 40,  key = "half",     name = "半个地球" },
+	{ need = 249, key = "globetrotter", name = "全球旅行家" },
+}
+
+-- 解析 lifetime.tsv 成 { countries = {cc -> {first=, total=}}, polar = {south=,north=} }。
+-- 容错：文件缺失/行格式不符直接跳过，绝不因一行脏数据让整个详情页 500。
+local function atlas_parse_lifetime()
+	local st = { countries = {}, polar = {}, today_hours = {}, yday_hours = {}, ydate = "" }
+	local raw = fs.readfile(ATLAS_LIFETIME)
+	if not raw then
+		return st, false
+	end
+	local today = os.date("%Y-%m-%d")
+	-- lifetime.tsv 用 tab 分隔（lifetime.sh 的 awk OFS='\t'）。按 tab 切行，
+	-- day 行的国家格子从第 4 列开始（day <date> <hour> <cc:cnt> ...）。
+	-- 逐行容错：列数不足/格式不符直接跳过，一行脏数据不拖垮整个详情页。
+	for line in raw:gmatch("[^\n]+") do
+		if line:sub(1, 1) == "#" then
+			-- 注释行（# v1）
+		else
+			local fields = {}
+			for tok in line:gmatch("[^\t]+") do
+				fields[#fields + 1] = tok
+			end
+			local kind = fields[1]
+			if kind == "country" then
+				local cc, first = fields[2], fields[3]
+				local total = tonumber(fields[4]) or 0
+				-- xx（未识别）不是国家，不进点亮集合，否则「未识别」占一个名额
+				if cc and cc ~= "xx" and total > 0 then
+					st.countries[cc] = { first = first, total = total }
+				end
+			elseif kind == "polar" then
+				local pole, date = fields[2], fields[3]
+				if pole == "south" or pole == "north" then
+					st.polar[pole] = date
+				end
+			elseif kind == "day" then
+				local d, hr = fields[2], tonumber(fields[3])
+				if d and hr then
+					-- 今日 vs 昨日（day.tsv 最多 2 个日期，非今日的按最近一个算昨日）
+					local target
+					if d == today then
+						target = st.today_hours
+					else
+						if not st.ydate or st.ydate < d then st.ydate = d end
+						target = st.yday_hours
+					end
+					target[hr] = target[hr] or {}
+					for i = 4, #fields do
+						local c, n = fields[i]:match("^(%S+):(%d+)$")
+						if c and c ~= "xx" and tonumber(n) then
+							target[hr][c] = (target[hr][c] or 0) + tonumber(n)
+						end
+					end
+				end
+			end
+		end
+	end
+	return st, true
+end
+
+function api_atlas_detail()
+	local st, has = atlas_parse_lifetime()
+
+	-- 已点亮国家列表（按累计降序，前端铺地球 + 排名用）
+	local lit, lit_list, today_cnt = 0, {}, 0
+	for cc, e in pairs(st.countries) do
+		lit = lit + 1
+		lit_list[#lit_list + 1] = { cc = cc, first = e.first, total = e.total }
+	end
+	table.sort(lit_list, function(a, b) return a.total > b.total end)
+
+	-- 今日累计（各国家今日格子之和）——「今日出国 N 国」= 今日格子出现过几次国家
+	local today_cc = {}
+	for _, cells in pairs(st.today_hours) do
+		for c in pairs(cells) do today_cc[c] = true end
+	end
+	for c in pairs(today_cc) do today_cnt = today_cnt + 1 end
+
+	-- 徽章达成
+	local badges = {}
+	for _, b in ipairs(ATLAS_BADGES) do
+		badges[#badges + 1] = {
+			key = b.key, name = b.name, need = b.need,
+			got = (lit >= b.need) and true or false,
+		}
+	end
+
+	local pct = 0
+	if lit > 0 then
+		pct = math.floor(lit * 10000 / ATLAS_DENOM + 0.5) / 100
+	end
+
+	-- 24h 热力压成数组（前端直接铺 24 格），每格 = 今日该小时点亮的国家数
+	local heat_today, heat_yday = {}, {}
+	local max_t, max_y = 0, 0
+	for h = 0, 23 do
+		local cells, n = st.today_hours[h], 0
+		if cells then for _ in pairs(cells) do n = n + 1 end end
+		heat_today[h + 1] = n
+		if n > max_t then max_t = n end
+		local yc, yn = st.yday_hours[h], 0
+		if yc then for _ in pairs(yc) do yn = yn + 1 end end
+		heat_yday[h + 1] = yn
+		if yn > max_y then max_y = yn end
+	end
+
+	http.prepare_content("application/json")
+	http.write_json({
+		ok = true,
+		has = has,
+		denom = ATLAS_DENOM,
+		lit = lit,
+		pct = pct,
+		countries = lit_list,
+		today_cc = today_cnt,
+		polar = {
+			-- bool 供前端点亮判定，date 单独给（打卡那天）
+			south = (st.polar.south ~= nil) and true or false,
+			north = (st.polar.north ~= nil) and true or false,
+			south_date = st.polar.south or "",
+			north_date = st.polar.north or "",
+		},
+		badges = badges,
+		heat_today = heat_today,
+		heat_yday = heat_yday,
+		heat_max = math.max(max_t, max_y, 1),
+		at = os.time(),
+	})
+end
+
+-- 极地打卡（写）：POST + CSRF。只接受 pole=south|north，其余一律拒绝。
+-- 调 lifetime.sh stamp，脚本内部有 mkdir 锁 + 原子写，并发安全。
+function api_atlas_stamp()
+	if not csrf_ok() then
+		return csrf_deny()
+	end
+	local pole = http.formvalue("pole") or ""
+	if pole ~= "south" and pole ~= "north" then
+		http.status(400, "Bad Request")
+		http.prepare_content("application/json")
+		http.write_json({ ok = false, error = "pole must be south|north" })
+		return
+	end
+	-- 白名单已挡注入，sys.call 同步跑（脚本 mkdir 锁 + 原子写，快）
+	sys.call(ATLAS_LIFETIME_BIN .. " stamp " .. pole .. " >/dev/null 2>&1")
+	-- 不信脚本返回码：重读 lifetime 验证极地确实被点亮，把真实效果返给前端。
+	-- （sys.call 返回码在不同 LuCI 版本语义不稳，验证比信任更可靠。）
+	local st = atlas_parse_lifetime()
+	local lit = (st.polar[pole] ~= nil)
+	http.prepare_content("application/json")
+	http.write_json({ ok = lit and true or false, pole = pole, date = st.polar[pole] or "" })
 end

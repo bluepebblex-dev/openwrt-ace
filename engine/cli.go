@@ -122,6 +122,25 @@ var commands = []command{
 		run:   runVersionCmd,
 	},
 	{
+		name:  "geoip",
+		brief: "look up country codes for a list of IPs (stdin, one per line)",
+		intro: []string{
+			"Reads one IP address per line on stdin and prints \"ip<TAB>cc\" per",
+			"line, where cc is the two-letter country/region code from the local",
+			"MaxMind DB (empty when the database carries none for that IP, e.g.",
+			"CDN pools such as Cloudflare or Google).",
+			"",
+			"-db selects the MMDB file; by default $WARP_CLIENT_HOME/core/geoip.metadb",
+			"then /etc/ace/core/geoip.metadb are used. Purely local: no network,",
+			"no routing changes. If no database is found it prints",
+			"\"geoip<TAB>missing\" and exits 3 so callers can degrade gracefully.",
+		},
+		setup: func(fs *flag.FlagSet, o *options) {
+			fs.StringVar(&o.dbPath, "db", "", "path to the MMDB file (default: built-in lookup order)")
+		},
+		run: runGeoIPCmd,
+	},
+	{
 		name:  "probe",
 		brief: "report which protocol configs a core binary can run",
 		intro: []string{
@@ -300,8 +319,9 @@ func main() {
 
 	// "version" must stay a bare string: install.sh compares its whole output.
 	// "probe" is called from LuCI's status poll and must not pay for an update
-	// check on top of its own core runs.
-	if cmd.name != "version" && cmd.name != "probe" {
+	// check on top of its own core runs; "geoip" is polled the same way by the
+	// atlas collector, so it skips the check too.
+	if cmd.name != "version" && cmd.name != "probe" && cmd.name != "geoip" {
 		noticeUpdate(ctx)
 	}
 
