@@ -154,6 +154,15 @@
 	.ace-metrics .k { font-size: 10.5px; opacity: .6; letter-spacing: .3px; }
 	.ace-metrics .v { font-size: 14.5px; font-weight: 600; margin-top: 3px; word-break: break-all; line-height: 1.35; font-variant-numeric: tabular-nums; }
 	.ace-metrics .v .flag { font-size: 16px; margin-right: 4px; }
+	/* 出口 IP 后面的归属地标签：把「这个出口 IP 到底在哪个国家」写在旁边，
+	   一眼可证，不用靠上方「国家/地区」去猜，也就不会怀疑功能没生效。 */
+	.ace-metrics .v .ctag {
+		display: inline-block; margin-left: 7px; padding: 0 7px;
+		font-size: 11px; font-weight: 600; line-height: 1.7;
+		border-radius: 6px; vertical-align: 1px; white-space: nowrap;
+		background: var(--ace-card-2); border: 1px solid var(--ace-line);
+	}
+	.ace-metrics .v .ctag::before { content: none; }
 	@media (max-width: 640px) {
 		.ace-metrics { grid-template-columns: repeat(2, 1fr); }
 		.ace-metrics .cell:nth-child(3) { border-left: 0; }
@@ -475,7 +484,7 @@
 			<div class="k">延迟</div><div class="v" id="cLatency">—</div>
 			<div class="ace-lat-bar"><i id="cLatBar"></i></div>
 		</div>
-		<div class="cell"><div class="k">出口 IP</div><div class="v" id="cExit">—</div></div>
+		<div class="cell"><div class="k">出口 IP</div><div class="v"><span id="cExit">—</span><span class="ctag" id="cExitGeo" style="display:none"></span></div></div>
 	</div>
 
 	<div class="ace-charts">
@@ -1304,6 +1313,20 @@ function aceRender(d) {
 		latBar.style.width = Math.max(0, Math.min(100, lat / 600 * 100)) + '%';
 	}
 	document.getElementById('cExit').textContent = d.exit_ip || '—';
+	/* 出口 IP 旁边直接标出这个 IP 的归属地（引擎经 Cloudflare 实测的 loc，
+	   不是用户选的期望地区）。IP 和它真实所在的国家摆在一起：数据对得上，
+	   就不会有人把「出口还是中国」当成功能坏了。 */
+	var geoEl = document.getElementById('cExitGeo');
+	if (geoEl) {
+		if (d.connected && d.exit_ip && iso) {
+			geoEl.textContent = (aceFlag(iso) ? aceFlag(iso) + ' ' : '') + nm;
+			geoEl.title = '该出口 IP 的归属地：' + nm + '（' + iso + '），由引擎经 Cloudflare 实测';
+			geoEl.style.display = '';
+		} else {
+			geoEl.textContent = '';
+			geoEl.style.display = 'none';
+		}
+	}
 
 	/* 当前链路卡片：承载端点 → 出口节点，一眼看清流量走的哪条路 */
 	var chainEl = document.getElementById('linkChain');
