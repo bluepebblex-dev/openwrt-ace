@@ -2149,10 +2149,27 @@ const LAND=[[[-67.8,-53.8],[-66.5,-54.5],[-65.1,-54.7],[-65.5,-55.2],[-66.5,-55.
 			ctx.fill();
 		}
 
-		/* 蓝色访问弧线（先画，垫在红线下面） */
+		/* 蓝色访问弧线（先画，垫在红线下面）；同城/极短弧改画脉冲光环，避免零长度看不见 */
 		ctx.lineCap = 'round'; ctx.lineJoin = 'round';
 		for (var b = 0; b < BLUE.length; b++) strokeArc(BLUE[b], 'rgba(47,107,216,.92)', 2.0, null);
 		for (var b2 = 0; b2 < BLUE.length; b2++) flowArrows(BLUE[b2], { spacing: 0.17, speed: 0.15, size: 5.6, color: '#2f6bd8' });
+		for (var bs = 0; bs < ACCESS.length; bs++) {
+			if (!ACCESS[bs].short) continue;
+			var sp = project(llv(ACCESS[bs].to.lon, ACCESS[bs].to.lat));
+			if (sp.z <= 0.05) continue;
+			var pulse = 10 * Math.pow(zoom, 0.4) * KS * (0.85 + 0.25 * Math.sin(flowT * 3.5 + bs));
+			ctx.save(); ctx.globalAlpha = Math.min(1, (sp.z - 0.05) / 0.2);
+			ctx.beginPath(); ctx.arc(sp.x, sp.y, pulse, 0, Math.PI * 2);
+			ctx.strokeStyle = 'rgba(47,107,216,.85)'; ctx.lineWidth = 2 * KS; ctx.stroke();
+			ctx.beginPath(); ctx.arc(sp.x, sp.y, 3.4 * KS, 0, Math.PI * 2);
+			ctx.fillStyle = '#2f6bd8'; ctx.fill();
+			ctx.font = '600 ' + (10.5 * K).toFixed(1) + 'px -apple-system,"PingFang SC",sans-serif';
+			ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+			ctx.lineWidth = 3 * K; ctx.strokeStyle = PAL.lblStroke;
+			var lx = sp.x + pulse + 5 * K, ly = sp.y - 10 * K;
+			ctx.strokeText(ACCESS[bs].name || '', lx, ly); ctx.fillStyle = '#2f6bd8'; ctx.fillText(ACCESS[bs].name || '', lx, ly);
+			ctx.restore();
+		}
 
 		/* 红色物理链路 */
 		for (var s = 0; s < ARCS.length; s++) strokeArc(ARCS[s], 'rgba(212,69,43,.16)', 9, null);
@@ -2309,9 +2326,21 @@ const LAND=[[[-67.8,-53.8],[-66.5,-54.5],[-65.1,-54.7],[-65.5,-55.2],[-66.5,-55.
 	/* 中国大陆常见公网段：这部分按国内直连画短弧；其余经 SJC 出口画跨洋弧。 */
 	var CN = /^(1\.|14\.|27\.|36\.|39\.|42\.|49\.|58\.|59\.|60\.|61\.|101\.|103\.|106\.|110\.|111\.|112\.|113\.|114\.|115\.|116\.|117\.|118\.|119\.|120\.|121\.|122\.|123\.|124\.|125\.|139\.|140\.|144\.|146\.|150\.|153\.|157\.|163\.|171\.|175\.|180\.|182\.|183\.|202\.|203\.|210\.|211\.|218\.|219\.|220\.|221\.|222\.|223\.)/;
 	var mail = /^(smtp|pop|imap|mail)\./i;
+	/* 常见海外服务按域名优先命名，避免只看到一串 IP */
+	var NAMED = [
+		{ name: 'YouTube / Google', test: /youtube|googlevideo|ytimg|googleapis|gstatic|google\.com/i },
+		{ name: 'Apple', test: /apple\.com|aaplimg|icloud/i },
+		{ name: 'Microsoft', test: /microsoft|msedge|bing|live\.com/i },
+		{ name: 'GitHub', test: /github|githubusercontent/i },
+		{ name: 'Cloudflare', test: /cloudflare/i }
+	];
 	function locate(ip, domain) {
 		if (mail.test(domain || '')) return { name: '邮件', lon: -122.0, lat: 37.5 };
-		for (var i = 0; i < CITY.length; i++) if (CITY[i].match.test(ip)) return CITY[i];
+		for (var i = 0; i < CITY.length; i++) if (CITY[i].match.test(ip)) {
+			var c = { name: CITY[i].name, lon: CITY[i].lon, lat: CITY[i].lat };
+			for (var ni = 0; ni < NAMED.length; ni++) if (NAMED[ni].test.test(domain || '')) c.label = NAMED[ni].name;
+			return c;
+		}
 		var h = 0;
 		for (var j = 0; j < ip.length; j++) h = (h * 31 + ip.charCodeAt(j)) >>> 0;
 		var fallback = [
@@ -2340,19 +2369,23 @@ const LAND=[[[-67.8,-53.8],[-66.5,-54.5],[-65.1,-54.7],[-65.5,-55.2],[-66.5,-55.
 				seen[e.id] = 1;
 				if (e.state !== 'new' && e.state !== 'active') continue;
 				var dom = e.domain || e.ip;
-				var key = dom.replace(/^www\./, '');
-				if (seen['d:' + key] && (Date.now() - seen['d:' + key]) < 60000) continue;
-				seen['d:' + key] = Date.now();
 				var dst = locate(e.ip, dom);
 				var direct = CN.test(e.ip);
 				var from = direct ? ORIGIN : { lon: -121.89, lat: 37.34 };
-				arcs.push({ from: from, to: { lon: dst.lon, lat: dst.lat }, name: dom, ip: e.ip, t: e.t * 1000, direct: direct });
-				if (arcs.length > 14) arcs.shift();
+				/* 按「域名主题 + 落点城市」去重：YouTube 并发几十条连接只画一条，
+				   但不同城市/不同服务各自可见，不再被第一条吞掉。 */
+				var topic = dst.label || dom.replace(/^www\./, '').split('.')[0];
+				var key = topic + '@' + dst.name + '@' + (direct ? 'cn' : 'fg');
+				if (seen['d:' + key] && (Date.now() - seen['d:' + key]) < 8000) continue;
+				seen['d:' + key] = Date.now();
+				arcs.push({ from: from, to: { lon: dst.lon, lat: dst.lat }, name: dst.label || dom,
+					ip: e.ip, t: e.t * 1000, direct: direct, short: Math.abs(from.lon - dst.lon) < 6 && Math.abs(from.lat - dst.lat) < 6 });
+				if (arcs.length > 24) arcs.shift();
 			}
 			/* 与地球模块共用蓝线弧表，但保留 4 秒内的访问并淡出旧线 */
 			var now = Date.now(), live = [];
 			for (var k = 0; k < arcs.length; k++) {
-				if (now - arcs[k].t < 7000) live.push(arcs[k]);
+				if (now - arcs[k].t < 9000) live.push(arcs[k]);
 			}
 			window.aceAtlasSetAccess(live);
 			var tip = document.getElementById("atlasTip");
