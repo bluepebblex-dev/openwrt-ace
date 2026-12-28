@@ -394,6 +394,13 @@
 		background: rgba(240, 180, 41, .14); border: 1px solid rgba(240, 180, 41, .5);
 	}
 	.ace-warn a { font-weight: 600; text-decoration: underline; }
+	/* 出口地区红字告知：选具体国家可能一直连不上，属于功能边界，必须写明白 */
+	.ace-geowarn {
+		margin-top: 10px; padding: 9px 12px; border-radius: 10px;
+		font-size: 12px; line-height: 1.6; color: var(--ace-bad);
+		background: rgba(192, 54, 44, .08); border: 1px solid rgba(192, 54, 44, .35);
+	}
+	.ace-geowarn b { font-weight: 700; }
 	.ace-toast {
 		position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(8px);
 		background: #1c2733; color: #eaf0f7; padding: 10px 18px; border-radius: 10px;
@@ -440,11 +447,12 @@
 			</span>
 		</label>
 		<label class="ace-prow" id="countryPicker" style="display:none">
-			<span class="lbl">WARP 出口地区<span class="cap">仅 wg / awg 直连生效 · 落点不符自动换端点</span></span>
+			<span class="lbl">WARP 出口地区<span class="cap">仅 wg / awg 直连生效 · 选具体地区不保证连得上，见下方红字</span></span>
 			<span class="ctl">
 				<select id="f-country"></select>
 			</span>
 		</label>
+		<div class="ace-geowarn" id="countryWarn">⚠ 选具体地区不保证连得上：Cloudflare 不开放出口国选择，国内通常只扫到美西边缘（SJC / LAX，属美国），落点不符会反复重扫、最终停在「正在连接」。选「自动」或美国可用，选日本等其它地区目前会一直失败。用不用这个功能你定，这里只把实情写清楚。</div>
 	</div>
 
 	<div class="ace-warn" id="coreWarn" style="display:none">
@@ -1326,6 +1334,18 @@ function aceRender(d) {
 		document.getElementById('cCountry').textContent = '—';
 		document.getElementById('cFlag').textContent = '🌐';
 	}
+	/* 红字告知：用户指定了具体出口地区时，把「已指定什么」写进提示开头。
+	   选不选是用户的事，但「选了可能一直连不上」这个事实必须摆在眼前。 */
+	var cwEl = document.getElementById('countryWarn');
+	if (cwEl) {
+		var want = (d.exit_countries || '').split(',').filter(function (x) { return x; });
+		if (want.length) {
+			var wn = want.map(function (x) { return COUNTRY_NAMES[x] || x; }).join('、');
+			cwEl.innerHTML = '⚠ <b>已指定出口地区：' + wn + '</b>。选具体地区不保证连得上：Cloudflare 不开放出口国选择，'
+				+ '国内通常只扫到美西边缘（SJC / LAX，属美国），落点不符会反复重扫、最终停在「正在连接」。'
+				+ '想稳定联网请改回「自动」或选美国。';
+		}
+	}
 	document.getElementById('cLatency').textContent = d.latency ? (d.latency + ' ms') : '—';
 	/* 延迟热力条：<120ms 绿、120–350ms 橙、>350ms 红；宽度按 0–600ms 映射 */
 	var latBar = document.getElementById('cLatBar');
@@ -1882,6 +1902,8 @@ function aceFillPickers() {
 		/* 与引擎同一规则：地区偏好只对 wg/awg 直连生效，开着 OpenVPN 出口
 		   时同样不适用，不显示一个点了没用的下拉。 */
 		cp.style.display = (ACE_CUR.ovpn !== '1' && (ACE_CUR.proto === 'wg' || ACE_CUR.proto === 'awg')) ? '' : 'none';
+		var cwSel = document.getElementById('countryWarn');
+		if (cwSel) cwSel.style.display = cp.style.display;
 	}
 }
 document.getElementById('f-proto').onchange = function () {
