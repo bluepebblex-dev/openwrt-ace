@@ -211,6 +211,11 @@ var REST = [];           /* 未点亮 cc 列表 */
 var CC = %%CCTABLE%%;
 CC.AQ = [10.0, -75.0, '南极洲'];   /* 极地意象点，不进分母 */
 
+/* 真实国界版图多边形：cc -> [ring, ...]，ring=[lon,lat,lon,lat,...]
+   由 tools/make_cc_shapes.py 从 world-atlas countries-50m 生成。
+   点亮 = 整块版图发光，拼满即整颗地球亮起。 */
+var SHAPES = %%SHAPES%%;
+
 /* ===== 地球渲染（复用链路地球的 LAND 点云 + 正射投影，视角换成「点亮」）===== */
 (function () {
 	var cvs = document.getElementById('atdGlobe');
@@ -328,36 +333,85 @@ CC.AQ = [10.0, -75.0, '南极洲'];   /* 极地意象点，不进分母 */
 		ctx.stroke();
 	}
 
-	/* 点亮国家点：暖色发光，按累计次数微缩放 */
+	/* 把一条经纬度环投影成屏幕路径。返回是否可见（正面点数>0） */
+	function ringPath(flat) {
+		var n = flat.length / 2, on = false, vis = 0, k, p;
+		ctx.beginPath();
+		for (k = 0; k < n; k++) {
+			p = project(llv(flat[k * 2], flat[k * 2 + 1]));
+			if (p.z <= 0.015) { on = false; continue; }
+			vis++;
+			if (on) ctx.lineTo(p.x, p.y); else { ctx.moveTo(p.x, p.y); on = true; }
+		}
+		return vis > 2;
+	}
+	/* 预计算每个国家版图的 3D 中心（取最大环质心，回退 CC 表坐标） */
+	var SHAPE_CENTER = {};
+	(function () {
+		for (var cc in SHAPES) {
+			var rs = SHAPES[cc], best = null, bn = 0, i, r;
+			for (i = 0; i < rs.length; i++) if (rs[i].length > bn) { bn = rs[i].length; best = rs[i]; }
+			if (!best) continue;
+			var x = 0, y = 0, z = 0, n = best.length / 2, j;
+			for (j = 0; j < n; j++) {
+				var v = llv(best[j * 2], best[j * 2 + 1]);
+				x += v.x; y += v.y; z += v.z;
+			}
+			SHAPE_CENTER[cc] = { x: x / n, y: y / n, z: z / n };
+		}
+	})();
+
+	/* 点亮国家：整块版图填充暖色渐变 + 发光描边 + 中心发光点/国名，像拼图一块块拼满地球 */
 	function drawLit() {
+		var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
 		var front = [];
 		for (var cc in LIT) {
-			var e = LIT[cc], c = CC[cc];
-			if (!c) continue;
-			var p = project(llv(c[0], c[1]));
+			var e = LIT[cc];
+			var v = SHAPE_CENTER[cc] || llv((CC[cc] || [0, 0])[0], (CC[cc] || [0, 0])[1]);
+			var p = project(v);
 			if (p.z <= 0.03) continue;
-			front.push({ cc: cc, e: e, p: p, z: p.z });
+			front.push({ cc: cc, e: e, p: p, z: p.z, v: v });
 		}
 		front.sort(function (a, b) { return a.z - b.z; });   /* 远的先画 */
 		var showLbl = zoom >= 1.15;
 		for (var i = 0; i < front.length; i++) {
 			var o = front[i], pt = o.p;
-			var aa = Math.min(1, (o.z - 0.03) / 0.2);
-			var mag = 1 + Math.min(1, Math.log10(1 + o.e.total) / 4) * 0.6;   /* 次数越多点越大 */
-			var r = 4.2 * mag * Math.pow(zoom, 0.45) * KS;
+			var aa = Math.min(1, (o.z - 0.03) / 0.12);
+			var rings = SHAPES[o.cc];
 			ctx.save();
 			ctx.globalAlpha = aa;
-			/* 外发光 */
-			var g = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, r * 3.4);
-			g.addColorStop(0, 'rgba(245,166,35,.55)');
-			g.addColorStop(0.5, 'rgba(242,104,126,.18)');
-			g.addColorStop(1, 'rgba(242,104,126,0)');
-			ctx.beginPath(); ctx.arc(pt.x, pt.y, r * 3.4, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
-			/* 实心点 */
+			if (rings && rings.length) {
+				/* 版图拼块：暖色填充，光晕描边 */
+				var g = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, Math.max(40, RZ * 0.72));
+				g.addColorStop(0, dark ? 'rgba(255,196,92,.98)' : 'rgba(250,162,42,.98)');
+				g.addColorStop(0.65, dark ? 'rgba(240,136,66,.94)' : 'rgba(245,126,60,.94)');
+				g.addColorStop(1, dark ? 'rgba(220,98,112,.86)' : 'rgba(230,100,108,.84)');
+				ctx.beginPath();
+				var any = false;
+				for (var k = 0; k < rings.length; k++) if (ringPath(rings[k])) any = true;
+				if (any) {
+					ctx.fillStyle = g; ctx.fill();
+					ctx.lineWidth = 1.35 * KS;
+					ctx.strokeStyle = dark ? 'rgba(255,218,150,.85)' : 'rgba(255,246,220,.95)';
+					ctx.stroke();
+					/* 外发光描边，让拼块亮起来 */
+					ctx.shadowColor = 'rgba(245,166,35,.85)';
+					ctx.shadowBlur = 9 * KS;
+					ctx.stroke();
+					ctx.shadowBlur = 0;
+				}
+			}
+			/* 中心亮点 + 标签，次数越多点越大 */
+			var mag = 1 + Math.min(1, Math.log10(1 + o.e.total) / 4) * 0.6;
+			var r = 3.6 * mag * Math.pow(zoom, 0.45) * KS;
+			var hg = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, r * 3.2);
+			hg.addColorStop(0, 'rgba(255,240,190,.85)');
+			hg.addColorStop(0.45, 'rgba(245,166,35,.35)');
+			hg.addColorStop(1, 'rgba(245,166,35,0)');
+			ctx.beginPath(); ctx.arc(pt.x, pt.y, r * 3.2, 0, Math.PI * 2); ctx.fillStyle = hg; ctx.fill();
 			ctx.beginPath(); ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
-			ctx.fillStyle = '#f5a623'; ctx.fill();
-			ctx.lineWidth = 1.2 * KS; ctx.strokeStyle = PAL.halo; ctx.stroke();
-			/* 标签 */
+			ctx.fillStyle = '#fff4d6'; ctx.fill();
+			ctx.lineWidth = 1 * KS; ctx.strokeStyle = PAL.halo; ctx.stroke();
 			if (showLbl && o.e.total >= 1) {
 				var name = (CC[o.cc] && CC[o.cc][2]) || o.cc;
 				ctx.font = '600 ' + (10.5 * K).toFixed(1) + 'px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';

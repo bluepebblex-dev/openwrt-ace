@@ -118,8 +118,11 @@ print("LAND 顶点:", LAND.count("],["), "+ rings")
 TPL = io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "atlas_detail.template.htm"),
               encoding="utf-8").read()
 
-# 把 LAND 和分母注入模板
-html = TPL.replace("%%LAND%%", LAND).replace("%%DENOM%%", str(DENOM))
+# 把 LAND、真实国界版图和分母注入模板
+SHAPES = io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "cc_shapes.js.txt"),
+                 encoding="utf-8").read()
+html = (TPL.replace("%%LAND%%", LAND).replace("%%DENOM%%", str(DENOM))
+            .replace("%%SHAPES%%", SHAPES))
 
 # 生成 CC 表 JS：只保留可点亮的（除 aq），aq 给个南极坐标但不进分母
 cc_js_lines = []
