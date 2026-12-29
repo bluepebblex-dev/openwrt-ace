@@ -1192,11 +1192,15 @@ function fwOpen(mode) {
 	};
 }
 
-function fwClose() {
+function fwClose(keepAudio) {
 	var cvs = document.getElementById('atdFwCanvas');
 	if (FW) {
 		if (window.cancelAnimationFrame) window.cancelAnimationFrame(FW.raf);
 		FW = null;
+	}
+	if (!keepAudio && GT_AC) {
+		try { GT_AC.close(); } catch (e) {}
+		GT_AC = null;
 	}
 	if (cvs) {
 		cvs.className = 'atd-fw';
@@ -1337,8 +1341,18 @@ function fwLoop(now) {
 		ctx.textAlign = 'center';
 		ctx.textBaseline = 'middle';
 		ctx.fillStyle = '#fff';
-		ctx.fillText('点一下，返回地球', w / 2, h - 26);
+		ctx.fillText(age > 5200 ? '片尾即将开始…' : '点一下，返回地球', w / 2, h - 26);
 		ctx.globalAlpha = 1;
+	}
+
+	/* 二级彩蛋演完，自动接三级片尾（同一颗烟花夜空继续，只是不再聚字） */
+	if (!st.noText && !st.autoCr && age > 7200) {
+		st.autoCr = true;
+		var keepFlash = st.flash;
+		fwClose(true);
+		crOpen();
+		if (FW) FW.flash = keepFlash;
+		return;
 	}
 
 	st.raf = window.requestAnimationFrame(fwLoop);
@@ -1624,12 +1638,26 @@ function scSchedule() {
 	}
 }
 
+/* 自动切片尾不是用户手势，AudioContext 必须在点击 🎁 的那一下先建好并 resume，否则会被浏览器自动播放策略静音 */
+var GT_AC = null;
+function crAudioUnlock() {
+	try {
+		var AC = window.AudioContext || window.webkitAudioContext;
+		if (!AC) return;
+		if (!GT_AC) GT_AC = new AC();
+		if (GT_AC.state === 'suspended' && GT_AC.resume) GT_AC.resume();
+	} catch (e) {}
+}
+
 function crAudioStart() {
 	crAudioStop();
 	var AC = window.AudioContext || window.webkitAudioContext;
 	if (!AC) return;
 	var ctx;
-	try { ctx = new AC(); } catch (e) { return; }
+	try {
+		if (GT_AC) { ctx = GT_AC; GT_AC = null; }
+		else ctx = new AC();
+	} catch (e) { return; }
 	try { if (ctx.state === 'suspended' && ctx.resume) ctx.resume(); } catch (e) {}
 	var S = { ctx: ctx, bars: 0, timer: 0, stopped: false, finaleDone: false };
 	/* 白噪声缓冲（钹/鼓皮） */
@@ -1721,7 +1749,9 @@ function crAudioStop() {
 		if (tap >= 3) {
 			tap = 0;
 			if (hint) hint.textContent = '';
-			crOpen();
+			crAudioUnlock();
+			atdEggClose();
+			fwOpen();
 		} else if (hint) {
 			hint.textContent = tap === 1 ? '咦，礼物好像有点松动…' : '再点一下？';
 		}
