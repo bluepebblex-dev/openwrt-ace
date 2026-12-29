@@ -449,7 +449,8 @@ var FLAGS = {
 
 /* ===== 国旗：cc -> 内嵌 PNG <img>；xx/未知给 🌐 ===== */
 function atdFlag(cc) {
-	if (!cc || cc === 'xx') return '🌐';
+	var uc = cc ? String(cc).toUpperCase() : '';
+	if (!uc || uc === 'XX') return '🌐';
 	var k = String(cc).toLowerCase();
 	var u = (typeof FLAGS !== 'undefined') && FLAGS[k];
 	if (!u) return '🌐';

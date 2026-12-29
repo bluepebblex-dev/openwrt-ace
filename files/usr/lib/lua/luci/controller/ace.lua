@@ -1469,11 +1469,19 @@ local function atlas_parse_lifetime()
 			end
 			local kind = fields[1]
 			if kind == "country" then
-				local cc, first = fields[2], fields[3]
+				-- 国家码统一大写：lifetime 旧数据/采集器历史可能混有小写 cc，
+				-- 不归一会把 cn 和 CN 当成两个国家（lit 虚高超过分母）。
+				local cc, first = fields[2] and fields[2]:upper() or nil, fields[3]
 				local total = tonumber(fields[4]) or 0
-				-- xx（未识别）不是国家，不进点亮集合，否则「未识别」占一个名额
-				if cc and cc ~= "xx" and total > 0 then
-					st.countries[cc] = { first = first, total = total }
+				-- XX（未识别）不是国家，不进点亮集合，否则「未识别」占一个名额
+				if cc and cc ~= "XX" and total > 0 then
+					local e = st.countries[cc]
+					if e then
+						e.total = e.total + total
+						if first and (not e.first or first < e.first) then e.first = first end
+					else
+						st.countries[cc] = { first = first, total = total }
+					end
 				end
 			elseif kind == "polar" then
 				local pole, date = fields[2], fields[3]
@@ -1494,7 +1502,8 @@ local function atlas_parse_lifetime()
 					target[hr] = target[hr] or {}
 					for i = 4, #fields do
 						local c, n = fields[i]:match("^(%S+):(%d+)$")
-						if c and c ~= "xx" and tonumber(n) then
+						if c then c = c:upper() end
+						if c and c ~= "XX" and tonumber(n) then
 							target[hr][c] = (target[hr][c] or 0) + tonumber(n)
 						end
 					end

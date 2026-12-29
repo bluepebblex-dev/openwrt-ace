@@ -80,8 +80,11 @@ awk -F '\t' -v OFS='\t' -v CMD="$CMD" -v TARGET="$TARGET" -v TODAY="$TODAY" '
 	# ---- 第一遍：lifetime.tsv ----
 	fno == 1 {
 		if ($1 == "country") {
-			tot[$2] = $4 + 0
-			if (!($2 in first)) first[$2] = $3
+			# 国家码统一大写：采集器 geoip 输出小写，大写/小写混写会被当成
+			# 两个国家（lit 虚高、累计拆半），在唯一写入口归一。
+			c = toupper($2)
+			tot[c] = $4 + 0
+			if (!(c in first)) first[c] = $3
 			next
 		}
 		if ($1 == "polar") { pol[$2] = $3; next }
@@ -91,7 +94,7 @@ awk -F '\t' -v OFS='\t' -v CMD="$CMD" -v TARGET="$TARGET" -v TODAY="$TODAY" '
 			for (i = 4; i <= NF; i++) {
 				p = index($i, ":")
 				if (p <= 1) continue
-				oldday[substr($i, 1, p - 1)] += substr($i, p + 1) + 0
+				oldday[toupper(substr($i, 1, p - 1))] += substr($i, p + 1) + 0
 			}
 		}
 		next
@@ -100,7 +103,7 @@ awk -F '\t' -v OFS='\t' -v CMD="$CMD" -v TARGET="$TARGET" -v TODAY="$TODAY" '
 	# 注意：路由器是 busybox awk，不支持 {n} 正则区间，日期要写成显式重复。
 	fno == 2 {
 		if (NF < 7 || $1 !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) next
-		d = $1; h = $2 + 0; c = $3; cnt = $4 + 0
+		d = $1; h = $2 + 0; c = toupper($3); cnt = $4 + 0
 		if (d == TODAY) {
 			# 只累计有访问次数的国家；cnt=0 的单元（纯长连接关闭结算、无新
 			# 连接）没有「点亮」意义，不进 country 累计，只保留字节在 day.tsv。
