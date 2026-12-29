@@ -515,9 +515,10 @@ var SHAPES = {"AD":[[1.7,42.5,1.7,42.5,1.6,42.5,1.7,42.5]],"AE":[[56.3,25.7,56.4
 		}
 	}
 
-	var TILT = 22 * Math.PI / 180, cosT = Math.cos(TILT), sinT = Math.sin(TILT);
+	var tilt = 22 * Math.PI / 180, cosT = Math.cos(tilt), sinT = Math.sin(tilt);
+	function syncTilt() { cosT = Math.cos(tilt); sinT = Math.sin(tilt); }
 	var rot = -2.86, SPIN = 2 * Math.PI / 48;
-	var dragging = false, vel = 0, reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	var dragging = false, vel = 0, velY = 0, reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	function project(v) {
 		var x1 = v.x * Math.cos(rot) + v.z * Math.sin(rot);
 		var z1 = -v.x * Math.sin(rot) + v.z * Math.cos(rot);
@@ -705,16 +706,17 @@ var SHAPES = {"AD":[[1.7,42.5,1.7,42.5,1.6,42.5,1.7,42.5]],"AE":[[56.3,25.7,56.4
 					var gc = p.z > 0.03 ? p : project(llv(t.lon, t.key === 'south' ? -80 : 80));
 					ctx.save();
 					var g0 = ctx.createRadialGradient(gc.x, gc.y, 0, gc.x, gc.y, Math.max(30, RZ * 0.62));
-					g0.addColorStop(0, dark ? 'rgba(150,205,255,.92)' : 'rgba(120,180,245,.92)');
-					g0.addColorStop(0.6, dark ? 'rgba(96,150,225,.84)' : 'rgba(86,144,224,.84)');
-					g0.addColorStop(1, dark ? 'rgba(70,120,205,.74)' : 'rgba(64,112,200,.76)');
+					g0.addColorStop(0, dark ? 'rgba(255,196,92,.98)' : 'rgba(250,162,42,.98)');
+					g0.addColorStop(0.6, dark ? 'rgba(240,136,66,.94)' : 'rgba(245,126,60,.94)');
+					g0.addColorStop(1, dark ? 'rgba(220,98,112,.86)' : 'rgba(230,100,108,.84)');
 					ctx.beginPath();
 					var any = false;
 					for (var k = 0; k < rings.length; k++) if (ringPath(rings[k])) any = true;
 					if (any) {
 						ctx.fillStyle = g0; ctx.fill();
-						ctx.lineWidth = 1.35 * KS; ctx.strokeStyle = 'rgba(190,225,255,.9)'; ctx.stroke();
-						ctx.shadowColor = 'rgba(96,160,255,.9)'; ctx.shadowBlur = 10 * KS;
+						ctx.lineWidth = 1.35 * KS;
+						ctx.strokeStyle = dark ? 'rgba(255,218,150,.85)' : 'rgba(255,246,220,.95)'; ctx.stroke();
+						ctx.shadowColor = 'rgba(245,166,35,.85)'; ctx.shadowBlur = 10 * KS;
 						ctx.stroke(); ctx.shadowBlur = 0;
 					}
 					ctx.restore();
@@ -726,11 +728,13 @@ var SHAPES = {"AD":[[1.7,42.5,1.7,42.5,1.6,42.5,1.7,42.5]],"AE":[[56.3,25.7,56.4
 			if (on) {
 				/* 中心蓝点 + 光晕 */
 				var g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3);
-				g.addColorStop(0, 'rgba(150,210,255,.7)');
-				g.addColorStop(1, 'rgba(96,150,220,0)');
+				g.addColorStop(0, 'rgba(255,240,190,.85)');
+				g.addColorStop(0.45, 'rgba(245,166,35,.35)');
+				g.addColorStop(1, 'rgba(245,166,35,0)');
 				ctx.beginPath(); ctx.arc(p.x, p.y, r * 3, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
 				ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-				ctx.fillStyle = '#5a8fd0'; ctx.fill();
+				ctx.fillStyle = '#fff4d6'; ctx.fill();
+				ctx.lineWidth = 1 * KS; ctx.strokeStyle = PAL.halo; ctx.stroke();
 			} else {
 				ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
 				ctx.setLineDash([3 * KS, 3 * KS]);
@@ -768,12 +772,13 @@ var SHAPES = {"AD":[[1.7,42.5,1.7,42.5,1.6,42.5,1.7,42.5]],"AE":[[56.3,25.7,56.4
 		ctx.strokeStyle = PAL.edge; ctx.lineWidth = 1; ctx.stroke();
 	}
 
-	var ptrs = {}, pinchDist = 0, lastX = 0, lastT = 0;
+	var ptrs = {}, pinchDist = 0, lastX = 0, lastY = 0, lastT = 0;
 	function setZoom(z) { zoomT = Math.max(ZMIN, Math.min(ZMAX, z)); }
+	function wrapTilt() { if (tilt > Math.PI) tilt -= 2 * Math.PI; else if (tilt < -Math.PI) tilt += 2 * Math.PI; }
 	cvs.addEventListener('pointerdown', function (e) {
 		ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
 		try { cvs.setPointerCapture(e.pointerId); } catch (_) {}
-		if (Object.keys(ptrs).length === 1) { dragging = true; lastX = e.clientX; lastT = performance.now(); vel = 0; }
+		if (Object.keys(ptrs).length === 1) { dragging = true; lastX = e.clientX; lastY = e.clientY; lastT = performance.now(); vel = 0; velY = 0; }
 		else if (Object.keys(ptrs).length === 2) {
 			dragging = false;
 			var p = []; for (var k in ptrs) p.push(ptrs[k]);
@@ -792,18 +797,20 @@ var SHAPES = {"AD":[[1.7,42.5,1.7,42.5,1.6,42.5,1.7,42.5]],"AE":[[56.3,25.7,56.4
 		}
 		if (!dragging) return;
 		var now = performance.now();
-		var d = (e.clientX - lastX) * 0.5 * W / (cvs.clientWidth || W) * 0.006;
-		rot += d;
+		var k = 0.5 * W / (cvs.clientWidth || W) * 0.006;
+		var dx = (e.clientX - lastX) * k, dy = (e.clientY - lastY) * k;
+		rot += dx;
+		tilt += dy; wrapTilt(); syncTilt();
 		var dt = (now - lastT) / 1000;
-		if (dt > 0.001) vel = d / dt;
-		lastX = e.clientX; lastT = now;
+		if (dt > 0.001) { vel = dx / dt; velY = dy / dt; }
+		lastX = e.clientX; lastY = e.clientY; lastT = now;
 	});
 	function endDrag(e) {
 		if (e && e.pointerId !== undefined) delete ptrs[e.pointerId];
 		var ids = Object.keys(ptrs);
 		if (ids.length < 2) pinchDist = 0;
 		if (ids.length === 0) dragging = false;
-		else if (ids.length === 1) { lastX = ptrs[ids[0]].x; lastT = performance.now(); vel = 0; dragging = true; }
+		else if (ids.length === 1) { lastX = ptrs[ids[0]].x; lastY = ptrs[ids[0]].y; lastT = performance.now(); vel = 0; velY = 0; dragging = true; }
 	}
 	cvs.addEventListener('pointerup', endDrag);
 	cvs.addEventListener('pointercancel', endDrag);
@@ -830,6 +837,11 @@ var SHAPES = {"AD":[[1.7,42.5,1.7,42.5,1.6,42.5,1.7,42.5]],"AE":[[56.3,25.7,56.4
 		if (!dragging) {
 			if (Math.abs(vel) > 0.05 && !reduce) { rot += vel * dt; vel *= Math.exp(-dt * 1.5); }
 			else if (!reduce) rot += SPIN * dt;
+			if (Math.abs(velY) > 0.05 && !reduce) {
+				tilt += velY * dt; velY *= Math.exp(-dt * 1.5);
+				wrapTilt(); syncTilt();
+				if (Math.abs(velY) <= 0.05) velY = 0;
+			}
 		}
 		draw();
 	}
