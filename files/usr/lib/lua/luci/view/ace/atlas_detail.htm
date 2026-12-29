@@ -179,6 +179,48 @@
 	.atd-egg-hint { font-size:10.5px; color:#f5a623; opacity:.9; min-height:15px; margin-top:2px; }
 	.atd-fw { position:fixed; inset:0; z-index:10000; display:none; width:100%; height:100%; background:#04060f; touch-action:none; }
 	.atd-fw.open { display:block; }
+
+	/* ===== 三级彩蛋：全屏电影片尾（烟花背景 + 滚动名单 + THE END）===== */
+	.atd-cr {
+		position:fixed; inset:0; z-index:10001; display:none; overflow:hidden; touch-action:none;
+		color:#fff; font-family:-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+		background:
+			radial-gradient(90% 62% at 50% 46%, rgba(4,6,15,.10) 0%, rgba(4,6,15,.34) 58%, rgba(4,6,15,.78) 100%),
+			linear-gradient(180deg, rgba(4,6,15,.72) 0%, rgba(4,6,15,.24) 24%, rgba(4,6,15,.30) 66%, rgba(4,6,15,.9) 100%);
+	}
+	.atd-cr.open { display:block; }
+	.atd-cr-roll { position:absolute; left:0; right:0; top:0; max-width:560px; margin:0 auto; padding:0 24px; box-sizing:border-box; text-align:center; will-change:transform; }
+	.atd-cr-studio { font-size:13px; font-weight:650; letter-spacing:.42em; text-indent:.42em; color:#f5c46a; text-shadow:0 0 18px rgba(245,166,35,.5), 0 1px 6px rgba(0,0,0,.8); }
+	.atd-cr-studio small { display:block; margin-top:9px; font-size:10px; font-weight:400; letter-spacing:.34em; text-indent:.34em; color:rgba(255,255,255,.62); }
+	.atd-cr-title { margin:24px 0 0; font-size:36px; font-weight:800; letter-spacing:.26em; text-indent:.26em; text-shadow:0 0 26px rgba(245,166,35,.7), 0 2px 10px rgba(0,0,0,.75); }
+	.atd-cr-en { margin-top:8px; font-family:Georgia, "Times New Roman", serif; font-size:11px; letter-spacing:.52em; text-indent:.52em; color:rgba(255,255,255,.66); }
+	.atd-cr-rule { width:64px; height:1px; margin:22px auto; background:linear-gradient(90deg, transparent, #f5a623, transparent); box-shadow:0 0 10px rgba(245,166,35,.6); }
+	.atd-cr-list { display:grid; gap:15px; }
+	.atd-cr-row { line-height:1.35; }
+	.atd-cr-role { font-size:10px; letter-spacing:.3em; text-indent:.3em; color:#f5c46a; opacity:.9; text-shadow:0 1px 4px rgba(0,0,0,.8); }
+	.atd-cr-name { margin-top:3px; font-size:17px; font-weight:650; letter-spacing:.06em; text-shadow:0 0 14px rgba(0,0,0,.85), 0 1px 6px rgba(0,0,0,.9); }
+	.atd-cr-name span { color:#f5a623; font-weight:800; }
+	.atd-cr-quote { margin-top:4px; }
+	.atd-cr-q { line-height:1.5; text-shadow:0 0 18px rgba(0,0,0,.9), 0 1px 8px rgba(0,0,0,.85); }
+	.atd-cr-q1 { font-size:21px; font-weight:800; letter-spacing:.08em; color:#ffd79a; }
+	.atd-cr-q2 { margin:12px 0 10px; font-size:36px; font-weight:800; letter-spacing:.22em; text-indent:.22em; text-shadow:0 0 28px rgba(245,166,35,.8), 0 2px 10px rgba(0,0,0,.8); }
+	.atd-cr-q3 { font-size:17px; font-weight:650; letter-spacing:.08em; color:#ffd0da; }
+	.atd-cr-q4 { margin-top:6px; font-size:17px; font-weight:650; letter-spacing:.08em; color:#b7e4ff; }
+	.atd-cr-q5 { margin-top:14px; font-family:Georgia, "Times New Roman", serif; font-style:italic; font-size:23px; letter-spacing:.14em; color:#f5c46a; }
+	.atd-cr-sign { margin-top:30px; font-size:11px; letter-spacing:.08em; opacity:.6; }
+	.atd-cr-end {
+		position:absolute; right:22px; bottom:20px; pointer-events:none;
+		font-family:Georgia, "Times New Roman", serif; font-size:16px; letter-spacing:.36em;
+		color:#f6d9a4; opacity:0; transform:translateY(10px);
+		text-shadow:0 0 16px rgba(245,166,35,.55), 0 1px 5px rgba(0,0,0,.9);
+		transition:opacity 1.5s ease, transform 1.6s cubic-bezier(.2,.8,.2,1);
+	}
+	.atd-cr-end.show { opacity:.96; transform:none; }
+	.atd-cr-skip {
+		position:absolute; left:22px; bottom:22px; font-size:11px; letter-spacing:.16em;
+		color:rgba(255,255,255,.42); opacity:0; animation:atdCrSkip 2.6s ease 1.4s forward;
+	}
+	@keyframes atdCrSkip { 0% { opacity:0; } 20%, 70% { opacity:1; } 100% { opacity:.22; } }
 </style>
 
 <div class="atd-wrap">
@@ -273,6 +315,40 @@
 	</div>
 </div>
 <canvas class="atd-fw" id="atdFwCanvas" aria-hidden="true"></canvas>
+
+<div class="atd-cr" id="atdCr" role="dialog" aria-modal="true" aria-hidden="true">
+	<div class="atd-cr-roll" id="atdCrRoll">
+		<div class="atd-cr-studio">ACE PICTURES<small>小垃圾工作室 · 联合呈现</small></div>
+		<div class="atd-cr-title">地球访客</div>
+		<div class="atd-cr-en">THE EARTH VISITOR</div>
+		<div class="atd-cr-rule"></div>
+		<div class="atd-cr-list">
+			<div class="atd-cr-row"><div class="atd-cr-role">导演 · 领路人</div><div class="atd-cr-name">ACE</div></div>
+			<div class="atd-cr-row"><div class="atd-cr-role">编剧 · 脑洞</div><div class="atd-cr-name">ACE</div></div>
+			<div class="atd-cr-row"><div class="atd-cr-role">主演 · 我们的家</div><div class="atd-cr-name">地球 <span>· 249 个国家与地区</span></div></div>
+			<div class="atd-cr-row"><div class="atd-cr-role">特别出演</div><div class="atd-cr-name">南极 · 北极</div></div>
+			<div class="atd-cr-row"><div class="atd-cr-role">执行制片</div><div class="atd-cr-name">小垃圾 <span>Polaris</span></div></div>
+			<div class="atd-cr-row"><div class="atd-cr-role">摄影指导</div><div class="atd-cr-name">地球护照 · Canvas 3D</div></div>
+			<div class="atd-cr-row"><div class="atd-cr-role">美术指导</div><div class="atd-cr-name">50m 国界拼图</div></div>
+			<div class="atd-cr-row"><div class="atd-cr-role">视觉特效</div><div class="atd-cr-name">烟花粒子组</div></div>
+			<div class="atd-cr-row"><div class="atd-cr-role">声音设计</div><div class="atd-cr-name">Web Audio 交响乐团</div></div>
+			<div class="atd-cr-row"><div class="atd-cr-role">剪辑 · 字幕</div><div class="atd-cr-name">你的手机浏览器</div></div>
+			<div class="atd-cr-row"><div class="atd-cr-role">场务</div><div class="atd-cr-name">openwrt-ace</div></div>
+			<div class="atd-cr-row"><div class="atd-cr-role">鸣谢</div><div class="atd-cr-name">每一个被点亮的地方<br>以及，还在路上的你</div></div>
+		</div>
+		<div class="atd-cr-rule"></div>
+		<div class="atd-cr-quote">
+			<div class="atd-cr-q atd-cr-q1">恭喜完成 ACE 终身成就</div>
+			<div class="atd-cr-q atd-cr-q2">地球访客</div>
+			<div class="atd-cr-q atd-cr-q3">我们的梦想是星辰大海</div>
+			<div class="atd-cr-q atd-cr-q4">下一站，银河系见</div>
+			<div class="atd-cr-q atd-cr-q5">byebye ~</div>
+		</div>
+		<div class="atd-cr-sign">powered by ACE ♥️ &amp; Polaris ✨</div>
+	</div>
+	<div class="atd-cr-skip">点一下 · 返回地球</div>
+	<div class="atd-cr-end" id="atdCrEnd">THE END</div>
+</div>
 
 <script type="text/javascript">
 var ACE_DETAIL = '<%=url("admin/services/ace/api/atlas-detail")%>';
@@ -1539,7 +1615,7 @@ function fwExplode(st, r) {
 	}
 }
 
-function fwOpen() {
+function fwOpen(mode) {
 	var cvs = document.getElementById('atdFwCanvas');
 	if (!cvs || FW) return;
 	var w = window.innerWidth || document.documentElement.clientWidth || 360;
@@ -1555,9 +1631,11 @@ function fwOpen() {
 	ctx.fillStyle = '#04060f';
 	ctx.fillRect(0, 0, w, h);
 	cvs.className = 'atd-fw open';
+	var noText = mode === 'credits';
 	var st = {
 		w: w, h: h, ctx: ctx,
-		parts: fwBuildTargets(ctx, w, h),
+		parts: noText ? [] : fwBuildTargets(ctx, w, h),
+		noText: noText,
 		sparks: [], rockets: [], stars: [], flashes: [], halos: [],
 		flash: 0, haloDone: false,
 		t0: fwNow(), prev: 0, lastShot: 0
@@ -1670,7 +1748,7 @@ function fwLoop(now) {
 	}
 
 	/* 文字成形的一刻：金色光环扩散 */
-	if (!st.haloDone && age > 2000) {
+	if (!st.noText && !st.haloDone && age > 2000) {
 		st.haloDone = true;
 		st.halos.push({ x: w / 2, y: h / 2, r: Math.min(w, h) * 0.12, life: 1 });
 		st.halos.push({ x: w / 2, y: h / 2, r: 0, life: 0.6 });
@@ -1709,17 +1787,319 @@ function fwLoop(now) {
 		ctx.fillRect(q.x - sz / 2, q.y - sz / 2 + wob, sz, sz);
 	}
 
-	/* 底部提示 */
-	ctx.globalCompositeOperation = 'source-over';
-	ctx.globalAlpha = age > 1600 ? 0.38 : 0;
-	ctx.font = '12px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
-	ctx.textAlign = 'center';
-	ctx.textBaseline = 'middle';
-	ctx.fillStyle = '#fff';
-	ctx.fillText('点一下，返回地球', w / 2, h - 26);
-	ctx.globalAlpha = 1;
+	/* 底部提示（片尾模式下由 DOM 提示接管） */
+	if (!st.noText) {
+		ctx.globalCompositeOperation = 'source-over';
+		ctx.globalAlpha = age > 1600 ? 0.38 : 0;
+		ctx.font = '12px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+		ctx.textAlign = 'center';
+		ctx.textBaseline = 'middle';
+		ctx.fillStyle = '#fff';
+		ctx.fillText('点一下，返回地球', w / 2, h - 26);
+		ctx.globalAlpha = 1;
+	}
 
 	st.raf = window.requestAnimationFrame(fwLoop);
+}
+
+/* ===== 三级彩蛋：连点 🎁 三下 → 全屏电影片尾（烟花夜空 + 滚动名单 + 宏大配乐 + THE END）===== */
+var CR = null;
+
+function crOpen() {
+	if (CR) return;
+	var box = document.getElementById('atdCr'), roll = document.getElementById('atdCrRoll');
+	if (!box || !roll) return;
+	fwOpen('credits');
+	box.className = 'atd-cr open';
+	box.setAttribute('aria-hidden', 'false');
+	var end = document.getElementById('atdCrEnd');
+	if (end) end.className = 'atd-cr-end';
+	var vh = window.innerHeight || document.documentElement.clientHeight || 640;
+	var h = roll.offsetHeight || 1600;
+	var speed = Math.max(56, vh * 0.082);
+	var dist = vh + h + 40;
+	var dur = (dist / speed) * 1000;
+	roll.style.transform = 'translateY(' + vh + 'px)';
+	CR = { box: box, roll: roll, vh: vh, h: h, dist: dist, dur: dur, t0: 0, raf: 0, done: false, opened: Date.now() };
+	crAudioStart();
+	function step(now) {
+		if (!CR || CR.done) return;
+		if (!CR.t0) CR.t0 = now;
+		var p = Math.min(1, (now - CR.t0) / CR.dur);
+		CR.roll.style.transform = 'translateY(' + (CR.vh - CR.dist * p) + 'px)';
+		if (p >= 1) { crFinish(); return; }
+		CR.raf = window.requestAnimationFrame(step);
+	}
+	CR.raf = window.requestAnimationFrame(step);
+	box.onclick = function () {
+		if (!CR) return;
+		if (Date.now() - CR.opened < 1100) return;
+		crClose();
+	};
+}
+
+function crFinish() {
+	if (!CR) return;
+	CR.done = true;
+	var end = document.getElementById('atdCrEnd');
+	if (end) end.className = 'atd-cr-end show';
+	crAudioFinale();
+}
+
+function crClose() {
+	if (CR) {
+		if (window.cancelAnimationFrame) window.cancelAnimationFrame(CR.raf);
+		CR = null;
+	}
+	var box = document.getElementById('atdCr');
+	if (box) { box.className = 'atd-cr'; box.setAttribute('aria-hidden', 'true'); box.onclick = null; }
+	var end = document.getElementById('atdCrEnd');
+	if (end) end.className = 'atd-cr-end';
+	var roll = document.getElementById('atdCrRoll');
+	if (roll) roll.style.transform = '';
+	crAudioStop();
+	fwClose();
+}
+
+/* ---------- 片尾配乐：纯 Web Audio 程序化交响（无音频文件） ---------- */
+var SCORE = null;
+var SC_BEAT = 0.8333;  /* 72 BPM */
+var SC_BAR = SC_BEAT * 4;
+var SC_CHORDS = [
+	{ bass: ['D2', 'D3'], pad: ['D3', 'F3', 'A3', 'D4'] },
+	{ bass: ['Bb1', 'Bb2'], pad: ['Bb2', 'D3', 'F3', 'Bb3'] },
+	{ bass: ['F2', 'F3'], pad: ['F3', 'A3', 'C4', 'F4'] },
+	{ bass: ['C2', 'C3'], pad: ['C3', 'E3', 'G3', 'C4'] }
+];
+var SC_MELODY = [
+	[['D5', 2], ['A4', 1], ['D5', 1]],
+	[['F5', 2], ['D5', 1], ['F5', 1]],
+	[['A5', 1.5], ['G5', 0.5], ['F5', 1], ['A5', 1]],
+	[['G5', 2], ['E5', 1], ['G5', 1]],
+	[['D5', 1.5], ['F5', 0.5], ['A5', 2]],
+	[['F5', 2], ['D5', 1], ['F5', 1]],
+	[['A5', 2], ['F5', 1], ['A5', 1]],
+	[['G5', 2], ['A5', 1], ['G5', 1]]
+];
+
+function scFreq(n) {
+	var m = /^([A-G])([#b]?)(-?\d)$/.exec(n);
+	if (!m) return 440;
+	var base = { C: -9, D: -7, E: -5, F: -4, G: -2, A: 0, B: 2 }[m[1]];
+	if (m[2] === '#') base++;
+	if (m[2] === 'b') base--;
+	return 440 * Math.pow(2, (base + (parseInt(m[3], 10) - 4) * 12) / 12);
+}
+
+function scEnv(g, t, attack, hold, rel, peak) {
+	g.gain.setValueAtTime(0.0001, t);
+	g.gain.linearRampToValueAtTime(peak, t + attack);
+	g.gain.setValueAtTime(peak, t + attack + Math.max(0.02, hold));
+	g.gain.exponentialRampToValueAtTime(0.0001, t + attack + Math.max(0.02, hold) + rel);
+}
+
+function scPad(S, t, dur, notes, vol) {
+	var ctx = S.ctx, i, d;
+	for (i = 0; i < notes.length; i++) {
+		var f = scFreq(notes[i]);
+		for (d = -1; d <= 1; d += 2) {
+			var o = ctx.createOscillator();
+			o.type = 'sawtooth';
+			o.frequency.value = f * (1 + d * 0.0045);
+			var lp = ctx.createBiquadFilter();
+			lp.type = 'lowpass'; lp.frequency.value = 1250; lp.Q.value = 0.6;
+			var g = ctx.createGain();
+			o.connect(lp); lp.connect(g);
+			scEnv(g, t, 0.55, dur - 0.6, 0.75, vol / notes.length);
+			g.connect(S.dry); g.connect(S.wet);
+			o.start(t); o.stop(t + dur + 0.5);
+		}
+	}
+}
+
+function scBrass(S, t, dur, note, vol, bright) {
+	var ctx = S.ctx, f = scFreq(note);
+	var g = ctx.createGain(), lp = ctx.createBiquadFilter();
+	lp.type = 'lowpass'; lp.Q.value = 1.1;
+	lp.frequency.setValueAtTime(bright ? 520 : 320, t);
+	lp.frequency.linearRampToValueAtTime(bright ? 2300 : 950, t + 0.16);
+	lp.frequency.linearRampToValueAtTime(bright ? 1300 : 600, t + Math.max(0.32, dur));
+	var o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), g2 = ctx.createGain();
+	o1.type = 'sawtooth'; o2.type = 'square';
+	o1.frequency.value = f; o2.frequency.value = f * 1.004;
+	g2.gain.value = 0.32;
+	o1.connect(lp); o2.connect(g2); g2.connect(lp); lp.connect(g);
+	scEnv(g, t, 0.06, Math.max(0.05, dur - 0.16), 0.24, vol);
+	g.connect(S.dry); g.connect(S.wet);
+	o1.start(t); o2.start(t); o1.stop(t + dur + 0.4); o2.stop(t + dur + 0.4);
+}
+
+function scNoiseBurst(S, t, dur, attack, vol, freq, type) {
+	var ctx = S.ctx;
+	var src = ctx.createBufferSource();
+	src.buffer = S.noise; src.loop = true;
+	var f = ctx.createBiquadFilter();
+	f.type = type || 'highpass'; f.frequency.value = freq || 4000; f.Q.value = 0.7;
+	var g = ctx.createGain();
+	g.gain.setValueAtTime(0.0001, t);
+	g.gain.linearRampToValueAtTime(vol, t + Math.max(0.008, attack));
+	g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(dur, attack + 0.05));
+	src.connect(f); f.connect(g); g.connect(S.dry); g.connect(S.wet);
+	src.start(t); src.stop(t + dur + 0.1);
+}
+
+function scTimp(S, t, note, vol) {
+	var ctx = S.ctx, f = scFreq(note);
+	var o = ctx.createOscillator(), g = ctx.createGain();
+	o.type = 'sine';
+	o.frequency.setValueAtTime(f * 1.5, t);
+	o.frequency.exponentialRampToValueAtTime(f, t + 0.09);
+	g.gain.setValueAtTime(vol, t);
+	g.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
+	o.connect(g); g.connect(S.dry); g.connect(S.wet);
+	o.start(t); o.stop(t + 1.25);
+	scNoiseBurst(S, t, 0.12, 0.006, vol * 0.3, 130, 'lowpass');
+}
+
+function scBell(S, t, note, vol) {
+	var ctx = S.ctx, f = scFreq(note);
+	var hs = [1, 2.0, 3.01], i;
+	for (i = 0; i < hs.length; i++) {
+		var o = ctx.createOscillator(), g = ctx.createGain();
+		o.type = 'sine'; o.frequency.value = f * hs[i];
+		g.gain.setValueAtTime(vol / (1 + i * 0.9), t);
+		g.gain.exponentialRampToValueAtTime(0.0001, t + 2.9 / (i * 0.45 + 1));
+		o.connect(g); g.connect(S.dry); g.connect(S.wet);
+		o.start(t); o.stop(t + 3.3);
+	}
+}
+
+function scBar(S, bar, t) {
+	var b = SC_BEAT, i, tt;
+	var ch = SC_CHORDS[bar % 4];
+	var round = Math.floor(bar / 8);
+	var loud = 0.8 + 0.1 * Math.min(3, round);
+	/* 弦乐铺底 */
+	scPad(S, t, SC_BAR, ch.pad, 0.16 * loud);
+	/* 低音铜管：每拍 1、3 */
+	scBrass(S, t, b * 1.9, ch.bass[0], 0.30 * loud, false);
+	scBrass(S, t, b * 1.9, ch.bass[1], 0.16 * loud, false);
+	scBrass(S, t + b * 2, b * 1.9, ch.bass[0], 0.26 * loud, false);
+	scBrass(S, t + b * 2, b * 1.9, ch.bass[1], 0.14 * loud, false);
+	/* 定音鼓 */
+	scTimp(S, t, ch.bass[0], 0.5 * loud);
+	scTimp(S, t + b * 2, ch.bass[0], 0.34 * loud);
+	if (bar >= 4) {
+		scTimp(S, t + b * 3.5, ch.bass[0], 0.2 * loud);
+		scTimp(S, t + b * 3.75, ch.bass[0], 0.26 * loud);
+	}
+	/* 主旋律：第 2 小节起进入 */
+	if (bar >= 2) {
+		var mel = SC_MELODY[bar % 8];
+		tt = t;
+		for (i = 0; i < mel.length; i++) {
+			scBrass(S, tt, b * mel[i][1] * 0.94, mel[i][0], (0.17 + 0.02 * Math.min(3, round)) * loud, true);
+			tt += b * mel[i][1];
+		}
+	}
+	/* 高音弦乐泛音：后半段加厚度 */
+	if (round >= 1) {
+		scPad(S, t, SC_BAR, [ch.pad[2], ch.pad[3]], 0.06 * loud);
+	}
+	/* 钹：每 4 小节一记，每 8 小节末尾一个渐强 */
+	if (bar % 4 === 0) scNoiseBurst(S, t, 1.9, 0.012, 0.13, 4200, 'highpass');
+	if (bar % 8 === 7) scNoiseBurst(S, t, SC_BAR * 0.98, SC_BAR * 0.92, 0.15, 3000, 'bandpass');
+}
+
+function scSchedule() {
+	var S = SCORE;
+	if (!S || S.stopped) return;
+	while (S.nextT < S.ctx.currentTime + 0.5) {
+		scBar(S, S.bars, S.nextT);
+		S.nextT += SC_BAR;
+		S.bars++;
+	}
+}
+
+function crAudioStart() {
+	crAudioStop();
+	var AC = window.AudioContext || window.webkitAudioContext;
+	if (!AC) return;
+	var ctx;
+	try { ctx = new AC(); } catch (e) { return; }
+	try { if (ctx.state === 'suspended' && ctx.resume) ctx.resume(); } catch (e) {}
+	var S = { ctx: ctx, bars: 0, timer: 0, stopped: false, finaleDone: false };
+	/* 白噪声缓冲（钹/鼓皮） */
+	var nb = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 2), ctx.sampleRate);
+	var nd = nb.getChannelData(0);
+	for (var i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+	S.noise = nb;
+	/* 卷积混响：指数衰减噪声脉冲 */
+	var verb = ctx.createConvolver();
+	var ir = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 2.4), ctx.sampleRate);
+	for (var c = 0; c < 2; c++) {
+		var d = ir.getChannelData(c);
+		for (var j = 0; j < d.length; j++) {
+			var x = j / d.length;
+			d[j] = (Math.random() * 2 - 1) * Math.pow(1 - x, 2.4) * (x < 0.012 ? x / 0.012 : 1);
+		}
+	}
+	verb.buffer = ir;
+	var wet = ctx.createGain(); wet.gain.value = 0.42;
+	verb.connect(wet);
+	var comp = ctx.createDynamicsCompressor();
+	try {
+		comp.threshold.value = -16; comp.knee.value = 22; comp.ratio.value = 5;
+		comp.attack.value = 0.006; comp.release.value = 0.22;
+	} catch (e) {}
+	var out = ctx.createGain();
+	out.gain.setValueAtTime(0.0001, ctx.currentTime);
+	out.gain.linearRampToValueAtTime(0.62, ctx.currentTime + 0.6);
+	out.connect(comp); wet.connect(comp); comp.connect(ctx.destination);
+	S.dry = out; S.wet = verb; S.verb = verb; S.out = out; S.comp = comp;
+	S.nextT = ctx.currentTime + 0.25;
+	SCORE = S;
+	scSchedule();
+	S.timer = setInterval(scSchedule, 90);
+}
+
+function crAudioFinale() {
+	var S = SCORE;
+	if (!S || S.stopped) return;
+	S.finaleDone = true;
+	if (S.timer) { clearInterval(S.timer); S.timer = 0; }
+	var ctx = S.ctx, t = Math.max(S.nextT, ctx.currentTime + 0.05), i;
+	/* 大鼓滚奏推入终点和弦（D 大调，皮卡第三度：D F# A） */
+	for (i = 0; i < 7; i++) scTimp(S, t - 0.78 + i * 0.1, 'D2', 0.16 + i * 0.045);
+	scPad(S, t, 6.2, ['D3', 'A3', 'D4', 'F#4', 'A4'], 0.3);
+	scBrass(S, t, 1.4, 'D2', 0.34, false);
+	scBrass(S, t, 1.4, 'D3', 0.2, false);
+	scBrass(S, t, 3.4, 'D5', 0.2, true);
+	scBrass(S, t, 3.4, 'F#5', 0.16, true);
+	scNoiseBurst(S, t, 2.8, 0.01, 0.2, 3800, 'highpass');
+	scBell(S, t, 'D6', 0.14);
+	scBell(S, t + 0.03, 'A5', 0.08);
+	var endT = t + 6.4;
+	try {
+		S.out.gain.cancelScheduledValues(ctx.currentTime);
+		S.out.gain.setValueAtTime(Math.max(0.0001, S.out.gain.value), ctx.currentTime);
+		S.out.gain.setValueAtTime(0.62, endT - 2.0);
+		S.out.gain.linearRampToValueAtTime(0.0001, endT);
+	} catch (e) {}
+}
+
+function crAudioStop() {
+	var S = SCORE;
+	SCORE = null;
+	if (!S) return;
+	S.stopped = true;
+	if (S.timer) clearInterval(S.timer);
+	try {
+		S.out.gain.cancelScheduledValues(S.ctx.currentTime);
+		S.out.gain.setValueAtTime(Math.max(0.0001, S.out.gain.value), S.ctx.currentTime);
+		S.out.gain.linearRampToValueAtTime(0.0001, S.ctx.currentTime + 0.35);
+	} catch (e) {}
+	setTimeout(function () { try { S.ctx.close(); } catch (e2) {} }, 450);
 }
 
 /* 彩蛋卡上的 🎁：连点三下进二级（1.6s 内） */
@@ -1738,7 +2118,7 @@ function fwLoop(now) {
 		if (tap >= 3) {
 			tap = 0;
 			if (hint) hint.textContent = '';
-			fwOpen();
+			crOpen();
 		} else if (hint) {
 			hint.textContent = tap === 1 ? '咦，礼物好像有点松动…' : '再点一下？';
 		}
