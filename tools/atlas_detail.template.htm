@@ -86,7 +86,9 @@
 	.atd-pass { display:flex; flex-direction:column; gap:5px; max-height:210px; overflow-y:auto; }
 	.atd-pass-row { display:flex; align-items:center; gap:9px; padding:7px 9px; border-radius:11px;
 		background:rgba(127,127,127,.05); border:1px solid rgba(127,127,127,.1); }
-	.atd-pass-row .fl { font-size:18px; }
+	.atd-pass-row .fl { flex:none; width:30px; height:21px; display:flex; align-items:center; justify-content:center; font-size:16px; }
+	.atd-pass-row .fl img { display:block; max-width:30px; max-height:21px; width:auto; height:auto; border-radius:2px;
+		box-shadow:0 0 0 1px rgba(127,127,127,.28); }
 	.atd-pass-row .cc { font-size:13px; font-weight:600; flex:1; min-width:0; }
 	.atd-pass-row .cc small { display:block; font-weight:400; font-size:10px; opacity:.5; }
 	.atd-pass-row .tm { font-size:11px; opacity:.6; text-align:right; font-variant-numeric:tabular-nums; }
@@ -189,12 +191,18 @@ var ACE_TOKEN  = '<%=context.authtoken or ""%>';
 var ATL_POLAR_URL = { south: 'https://ats.aq', north: 'https://unis.no' };
 var ATL_BADGE_EM = { starter:'🌱', voyager:'🧭', half:'🌍', globetrotter:'🏆' };
 
-/* ===== 国旗：cc -> emoji（region indicator）；xx/未知给 🌐 ===== */
+/* 国旗图：cc -> PNG data URI（tools/make_flags.py 生成，flagcdn w80 内嵌）。
+   不用国旗 emoji：🇨🇳 是两个区域指示符，部分安卓默认浏览器没有国旗字形，
+   会显示成两个豆腐块 ▯▯（2026-12-29 Ace 手机实测）。PNG 不依赖字体。 */
+%%FLAGS%%
+
+/* ===== 国旗：cc -> 内嵌 PNG <img>；xx/未知给 🌐 ===== */
 function atdFlag(cc) {
 	if (!cc || cc === 'xx') return '🌐';
-	var s = '', i, c;
-	for (i = 0; i < cc.length && i < 2; i++) { c = cc.charCodeAt(i); if (c >= 65 && c <= 90) s += String.fromCodePoint(0x1F1A5 + c - 65); }
-	return s;
+	var k = String(cc).toLowerCase();
+	var u = (typeof FLAGS !== 'undefined') && FLAGS[k];
+	if (!u) return '🌐';
+	return '<img src="' + u + '" alt="' + k.toUpperCase() + '" draggable="false">';
 }
 
 /* ===== 点亮数据（轮询 detail 接口填充）===== */
