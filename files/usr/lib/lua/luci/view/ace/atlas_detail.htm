@@ -540,6 +540,7 @@
 var ACE_DETAIL = '<%=url("admin/services/ace/api/atlas-detail")%>';
 var ACE_STAMP  = '<%=url("admin/services/ace/api/atlas-stamp")%>';
 var ACE_GT     = '<%=url("admin/services/ace/api/atlas-gt")%>';
+var ACE_POLARIS = '<%=url("admin/services/ace/api/atlas-polaris")%>';
 var ACE_TOKEN  = '<%=context.authtoken or ""%>';
 var ATL_POLAR_URL = { south: 'https://ats.aq', north: 'https://unis.no' };
 var ATL_BADGE_EM = { starter:'🌱', voyager:'🧭', half:'🌍', globetrotter:'🏆' };
@@ -1985,6 +1986,7 @@ function scrDone() {
 		atdScrClose();
 		if (!cc) return;
 		SCR[cc] = 1; scrSave();
+		polarisCertify(Object.keys(SCR).length);
 		var old = document.querySelector('.atd-fp-card[data-cc="' + cc + '"]');
 		if (old && old.parentNode) old.parentNode.replaceChild(atdFpCard(cc), old);
 	}, 380);
@@ -2072,8 +2074,27 @@ function gtCertify() {
 		var d = {};
 		try { d = JSON.parse(x.responseText); } catch (e) {}
 		if (!d || !d.ok) gtCertTried = false;
+		else polarisCertify(0);
 	};
 	x.send('token=' + encodeURIComponent(ACE_TOKEN));
+}
+/* ACE 已认证的前提下，打开彩蛋礼物或刮开足迹时由 Polaris 会签（幂等，失败可重试）。 */
+var plCertTried = false;
+function polarisCertify(scr) {
+	if (plCertTried) return;
+	plCertTried = true;
+	var x = new XMLHttpRequest();
+	x.open('POST', ACE_POLARIS, true);
+	x.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+	x.timeout = 6000;
+	x.onreadystatechange = function () {
+		if (x.readyState !== 4) return;
+		if (x.status !== 200) { plCertTried = false; return; }
+		var d = {};
+		try { d = JSON.parse(x.responseText); } catch (e) {}
+		if (!d || !d.ok) plCertTried = false;
+	};
+	x.send('token=' + encodeURIComponent(ACE_TOKEN) + '&scr=' + encodeURIComponent(scr || 0));
 }
 function atdEggOpen() {
 	var box = document.getElementById('atdEgg');

@@ -54,6 +54,7 @@ function index()
 	entry({"admin", "services", "ace", "api", "atlas-stamp"}, call("api_atlas_stamp")).leaf = true
 	entry({"admin", "services", "ace", "api", "atlas-quest"}, call("api_atlas_quest")).leaf = true
 	entry({"admin", "services", "ace", "api", "atlas-gt"}, call("api_atlas_gt")).leaf = true
+	entry({"admin", "services", "ace", "api", "atlas-polaris"}, call("api_atlas_polaris")).leaf = true
 end
 
 -- ---------------------------------------------------------------- CSRF
@@ -1461,6 +1462,17 @@ end
 local function atlas_gt_init()
 	sys.call("mkdir -p /etc/ace/atlas")
 	atlas_gt_sql("CREATE TABLE IF NOT EXISTS gt_cert (id INTEGER PRIMARY KEY CHECK (id = 1), cert_at INTEGER NOT NULL, lit INTEGER NOT NULL DEFAULT 0, denom INTEGER NOT NULL DEFAULT 249, polar_south INTEGER NOT NULL DEFAULT 0, polar_north INTEGER NOT NULL DEFAULT 0, no TEXT NOT NULL DEFAULT '0249')")
+	-- Polaris 会签认证：与 ACE 认证同库、同生命周期，升级保留
+	atlas_gt_sql("CREATE TABLE IF NOT EXISTS polaris_cert (id INTEGER PRIMARY KEY CHECK (id = 1), cert_at INTEGER NOT NULL, scr INTEGER NOT NULL DEFAULT 0, no TEXT NOT NULL DEFAULT '0001')")
+end
+local function atlas_polaris_read()
+	local raw = atlas_gt_sql("SELECT cert_at, scr, no FROM polaris_cert WHERE id = 1")
+	raw = raw:gsub("[\r\n]+$", "")
+	local at, scr, no = raw:match("^(%d+)|(%d+)|([^|]+)$")
+	if not at then
+		return { cert = false }
+	end
+	return { cert = true, at = tonumber(at), scr = tonumber(scr) or 0, no = no or "0001" }
 end
 local function atlas_gt_read()
 	local raw = atlas_gt_sql("SELECT cert_at, lit, denom, polar_south, polar_north, no FROM gt_cert WHERE id = 1")
@@ -1615,6 +1627,7 @@ function api_atlas_detail()
 		heat_max = math.max(max_t, max_y, 1),
 		-- 全球旅客认证（首页右上角徽章显示依据）；未认证时只有 { cert = false }
 		gt = atlas_gt_read(),
+		polaris = atlas_polaris_read(),
 		at = os.time(),
 	})
 end
@@ -1734,4 +1747,35 @@ function api_atlas_gt()
 	local gt = atlas_gt_read()
 	http.prepare_content("application/json")
 	http.write_json({ ok = gt.cert and true or false, gt = gt })
+end
+
+-- Polaris 会签认证：GET 只读；POST + CSRF，且必须先持有 ACE 认证（防未全亮者伪造）。
+-- 前端在打开彩蛋礼物或刮开足迹卡时附带上报已刮开数，SQLite 只增不减，首次 cert_at 不变。
+function api_atlas_polaris()
+	if http.getenv("REQUEST_METHOD") ~= "POST" then
+		http.prepare_content("application/json")
+		http.write_json({ ok = true, polaris = atlas_polaris_read() })
+		return
+	end
+	if not csrf_ok() then
+		return csrf_deny()
+	end
+	local gt = atlas_gt_read()
+	if not gt.cert then
+		http.status(403, "Forbidden")
+		http.prepare_content("application/json")
+		http.write_json({ ok = false, error = "ace_not_certified" })
+		return
+	end
+	local scr = tonumber(http.formvalue("scr")) or 0
+	if scr < 0 then scr = 0 end
+	if scr > ATLAS_DENOM then scr = ATLAS_DENOM end
+	scr = math.floor(scr)
+	local now = os.time()
+	atlas_gt_init()
+	atlas_gt_sql("INSERT OR IGNORE INTO polaris_cert (id, cert_at, scr, no) VALUES (1, " .. now .. ", " .. scr .. ", '0001')")
+	atlas_gt_sql("UPDATE polaris_cert SET scr = MAX(scr, " .. scr .. ") WHERE id = 1")
+	local pl = atlas_polaris_read()
+	http.prepare_content("application/json")
+	http.write_json({ ok = pl.cert and true or false, polaris = pl })
 end
