@@ -333,10 +333,10 @@ var SHAPES = %%SHAPES%%;
 		ctx.stroke();
 	}
 
-	/* 把一条经纬度环投影成屏幕路径。返回是否可见（正面点数>0） */
+	/* 把一条经纬度环投影成屏幕路径，追加到当前 path（不 beginPath，多环才能一起填充）。
+	   返回是否可见（正面点数>2）。所有环必须先 beginPath 再逐个调用，最后统一 fill。 */
 	function ringPath(flat) {
 		var n = flat.length / 2, on = false, vis = 0, k, p;
-		ctx.beginPath();
 		for (k = 0; k < n; k++) {
 			p = project(llv(flat[k * 2], flat[k * 2 + 1]));
 			if (p.z <= 0.015) { on = false; continue; }
