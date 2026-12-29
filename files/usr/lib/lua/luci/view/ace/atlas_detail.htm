@@ -132,6 +132,42 @@
 		border:1px dashed rgba(127,127,127,.28); color:rgba(127,127,127,.75); background:rgba(127,127,127,.03); }
 	.atd-fp-locks i.more { border-style:solid; border-color:transparent; background:rgba(127,127,127,.10); letter-spacing:0; }
 	.atd-fp-all { font-size:12px; color:#d98d22; opacity:.95; margin-top:2px; }
+	/* 刮刮卡：卡片默认盖着涂层，点一下弹窗刮开才见 8 栏 */
+	.atd-fp-card.unscr { cursor:pointer; }
+	.atd-fp-card.unscr:hover { border-color:rgba(245,166,35,.5); background:rgba(245,166,35,.06); }
+	.atd-fp-cover { position:relative; border-radius:10px; padding:15px 12px 14px; text-align:center; overflow:hidden;
+		background:linear-gradient(135deg,#c9d2de 0%,#f3f6fa 22%,#b9c3d1 44%,#eef2f7 66%,#c3ccd9 100%);
+		background-size:220% 100%; animation:atdFpShim 3.2s linear infinite; }
+	@keyframes atdFpShim { from{ background-position:0 0; } to{ background-position:220% 0; } }
+	.atd-fp-cover b { display:block; font-size:12.5px; font-weight:700; color:#1f2a3a; letter-spacing:.02em; }
+	.atd-fp-cover small { display:block; font-size:10.5px; color:#44546b; margin-top:3px; }
+	.atd-fp-cover::after { content:''; position:absolute; inset:0; pointer-events:none; opacity:.5;
+		background:repeating-linear-gradient(45deg, rgba(255,255,255,.32) 0 6px, rgba(255,255,255,0) 6px 12px); }
+	.atd-scr { position:fixed; inset:0; z-index:10005; display:none; align-items:center; justify-content:center; padding:16px;
+		background:rgba(8,10,16,.72); backdrop-filter:blur(5px); }
+	.atd-scr.open { display:flex; }
+	.atd-scr-box { width:min(380px,100%); max-height:92vh; overflow:auto; border-radius:20px; padding:14px 14px 12px;
+		color:#eef1f6; background:linear-gradient(180deg,#1d222c,#12151c); border:1px solid rgba(245,166,35,.28);
+		box-shadow:0 24px 60px rgba(0,0,0,.5); animation:atdQtIn .18s ease; }
+	.atd-scr-top { display:flex; align-items:center; gap:8px; margin-bottom:10px; min-width:0; }
+	.atd-scr-top .fl { flex:none; width:26px; height:19px; display:flex; align-items:center; justify-content:center; }
+	.atd-scr-top .fl img { max-width:26px; max-height:19px; border-radius:3px; display:block; }
+	.atd-scr-top b { font-size:15px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+	.atd-scr-top small { font-size:10.5px; color:#9aa5b8; white-space:nowrap; }
+	.atd-scr-top .dt { margin-left:auto; flex:none; font-size:10.5px; color:#9aa5b8; white-space:nowrap; }
+	.atd-scr-field { position:relative; border-radius:14px; overflow:hidden; background:rgba(255,255,255,.06); min-height:220px; }
+	.atd-scr-under { padding:12px 12px 11px; }
+	.atd-scr-under .atd-fp-rows { gap:7px 10px; }
+	.atd-scr-under .atd-fp-r { color:#e8edf4; font-size:12px; }
+	.atd-scr-under .atd-fp-r .k { background:rgba(255,255,255,.12); color:#dfe6f0; opacity:.95; }
+	.atd-scr-cv { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:crosshair;
+		transition:opacity .3s ease; }
+	.atd-scr-cv.gone { opacity:0; pointer-events:none; }
+	.atd-scr-hint { font-size:11px; color:#9aa5b8; text-align:center; margin-top:9px; min-height:15px; }
+	.atd-scr-btns { display:flex; gap:8px; margin-top:9px; }
+	.atd-scr-btns button { flex:1; padding:9px 0; border-radius:11px; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer;
+		border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.07); color:#e8ecf3; }
+	.atd-scr-btns button:active { background:rgba(255,255,255,.14); }
 	@media (max-width:720px){
 		.atd-fp-grid { grid-template-columns:1fr; }
 		.atd-fp-card:not(.exp) .atd-fp-r.m { display:none; }
@@ -424,6 +460,21 @@
 			<button type="button" class="no" id="atdQtNo">再想想</button>
 			<button type="button" class="yes" id="atdQtYes">我确认</button>
 		</div>
+	</div>
+</div>
+
+<div class="atd-scr" id="atdScr" role="dialog" aria-modal="true" aria-hidden="true">
+	<div class="atd-scr-box">
+		<div class="atd-scr-top">
+			<span class="fl" id="atdScrFl"></span>
+			<b id="atdScrName"></b><small id="atdScrCode"></small><span class="dt" id="atdScrDt"></span>
+		</div>
+		<div class="atd-scr-field" id="atdScrField">
+			<div class="atd-scr-under" id="atdScrUnder"></div>
+			<canvas class="atd-scr-cv" id="atdScrCv"></canvas>
+		</div>
+		<div class="atd-scr-hint" id="atdScrHint">按住鼠标 / 手指，把涂层刮开 →</div>
+		<div class="atd-scr-btns"><button type="button" id="atdScrX">先不刮了，收起来</button></div>
 	</div>
 </div>
 
@@ -1669,8 +1720,9 @@ var FP_SIG = null;      /* 已点亮集合签名，变了才重建 */
 
 function atdFpCard(cc) {
 	var fp = FOOTPRINTS[cc], meta = CC[cc] || ['', '', cc];
+	var scr = !!(SCR[cc]);
 	var d = document.createElement('div');
-	d.className = 'atd-fp-card' + (FP_EXP[cc] ? ' exp' : '');
+	d.className = 'atd-fp-card' + (scr ? (FP_EXP[cc] ? ' exp' : '') : ' unscr');
 	d.setAttribute('data-cc', cc);
 	var top = document.createElement('div');
 	top.className = 'atd-fp-top';
@@ -1681,6 +1733,16 @@ function atdFpCard(cc) {
 	dt.textContent = (LIT[cc] && LIT[cc].first) ? '首亮 ' + LIT[cc].first : '已点亮';
 	top.appendChild(nm); top.appendChild(code); top.appendChild(dt);
 	d.appendChild(top);
+
+	/* 没刮开过：盖一层涂层，点一下弹刮刮卡 */
+	if (!scr) {
+		var cov = document.createElement('div');
+		cov.className = 'atd-fp-cover';
+		cov.innerHTML = '<b>🪙 点一下 · 刮开看足迹</b><small>8 栏风土藏在涂层下面</small>';
+		d.appendChild(cov);
+		d.onclick = function () { atdScrOpen(cc); };
+		return d;
+	}
 
 	var rows = document.createElement('div');
 	rows.className = 'atd-fp-rows';
@@ -1754,6 +1816,181 @@ function atdFpSync() {
 	var cnt = document.getElementById('atdFpCnt');
 	if (cnt) cnt.textContent = '已解锁 ' + lit.length + ' / ' + DENOM + ' 国';
 }
+
+/* ===== 刮刮卡：点卡片弹窗，刮开涂层才显示 8 栏 ===== */
+var SCR_KEY = 'aceFpScratch_v1';
+var SCR = (function () {
+	try {
+		var s = localStorage.getItem(SCR_KEY) || '', o = {};
+		if (s) { var a = s.split(','); for (var i = 0; i < a.length; i++) if (a[i]) o[a[i]] = 1; }
+		return o;
+	} catch (e) { return {}; }
+})();
+function scrSave() {
+	try { localStorage.setItem(SCR_KEY, Object.keys(SCR).join(',')); } catch (e) {}
+}
+var SCR_CC = null, SCR_G = null;
+
+function atdScrRows(cc) {
+	var fp = FOOTPRINTS[cc] || {};
+	var rows = document.createElement('div');
+	rows.className = 'atd-fp-rows';
+	for (var i = 0; i < FP_COLS.length; i++) {
+		var col = FP_COLS[i];
+		var r = document.createElement('div');
+		r.className = 'atd-fp-r' + (col.w ? ' w' : '');
+		var k = document.createElement('span'); k.className = 'k'; k.textContent = col.k;
+		var v = document.createElement('span'); v.className = 'v'; v.textContent = fp[col.i] || '—';
+		r.appendChild(k); r.appendChild(v);
+		rows.appendChild(r);
+	}
+	return rows;
+}
+
+function atdScrOpen(cc) {
+	var box = document.getElementById('atdScr');
+	var meta = CC[cc] || ['', '', cc];
+	if (!box || !FOOTPRINTS[cc]) return;
+	SCR_CC = cc;
+	document.getElementById('atdScrFl').innerHTML = atdFlag(cc);
+	document.getElementById('atdScrName').textContent = meta[2];
+	document.getElementById('atdScrCode').textContent = cc;
+	document.getElementById('atdScrDt').textContent = (LIT[cc] && LIT[cc].first) ? '首亮 ' + LIT[cc].first : '已点亮';
+	var under = document.getElementById('atdScrUnder');
+	under.innerHTML = '';
+	under.appendChild(atdScrRows(cc));
+	document.getElementById('atdScrHint').textContent = '按住鼠标 / 手指，把涂层刮开 →';
+	var cv = document.getElementById('atdScrCv');
+	if (cv) cv.classList.remove('gone');
+	box.classList.add('open');
+	box.setAttribute('aria-hidden', 'false');
+	setTimeout(scrSetup, 30);
+}
+
+function atdScrClose() {
+	var box = document.getElementById('atdScr');
+	if (box) { box.classList.remove('open'); box.setAttribute('aria-hidden', 'true'); }
+	SCR_CC = null;
+	if (SCR_G) { SCR_G.done = true; SCR_G = null; }
+}
+
+/* 在 canvas 上画一层银箔涂层：渐变 + 斜纹 + 星点 + 「刮一刮」 */
+function scrSetup() {
+	var field = document.getElementById('atdScrField'), cv = document.getElementById('atdScrCv');
+	if (!field || !cv || !SCR_CC) return;
+	var w = field.clientWidth, h = field.clientHeight;
+	if (!w || !h) return;
+	var dpr = Math.min(2, window.devicePixelRatio || 1);
+	cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+	cv.classList.remove('gone');
+	var ctx = cv.getContext('2d');
+	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+	ctx.globalCompositeOperation = 'source-over';
+	ctx.clearRect(0, 0, w, h);
+	var g = ctx.createLinearGradient(0, 0, w, h);
+	g.addColorStop(0, '#c7d0dd'); g.addColorStop(.25, '#f2f5fa'); g.addColorStop(.5, '#b6c0cf'); g.addColorStop(.75, '#eef2f7'); g.addColorStop(1, '#c2cbd8');
+	ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+	ctx.strokeStyle = 'rgba(255,255,255,.38)'; ctx.lineWidth = 9;
+	for (var x = -h; x < w + h; x += 28) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + h, h); ctx.stroke(); }
+	ctx.fillStyle = 'rgba(40,52,70,.16)';
+	for (var i = 0; i < 70; i++) {
+		var r1 = ((i * 9301 + 49297) % 233280) / 233280, r2 = ((i * 49297 + 12345) % 233280) / 233280;
+		ctx.beginPath(); ctx.arc(r1 * w, r2 * h, 1.2, 0, 6.2832); ctx.fill();
+	}
+	ctx.textAlign = 'center';
+	ctx.fillStyle = 'rgba(31,42,58,.88)';
+	ctx.font = '700 17px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+	ctx.fillText('刮一刮', w / 2, h / 2 + 8);
+	ctx.fillStyle = 'rgba(31,42,58,.58)';
+	ctx.font = '11px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+	ctx.fillText('ACE 足迹涂层 · 刮开才见真容', w / 2, h / 2 + 28);
+	ctx.font = '22px sans-serif';
+	ctx.fillText('🪙', w / 2, h / 2 - 26);
+	var cols = 26, rows = Math.max(6, Math.round(cols * h / w));
+	SCR_G = { cv: cv, ctx: ctx, w: w, h: h, cols: cols, rows: rows, hit: [], n: 0, drawing: false, last: null, done: false };
+}
+
+/* 粗网格计进度：划过的线段附近格子标 1，42% 就整张揭开（不逐像素读回，省性能） */
+function scrMark(ax, ay, bx, by, r) {
+	var G = SCR_G, cw = G.w / G.cols, ch = G.h / G.rows;
+	var minx = Math.max(0, Math.floor((Math.min(ax, bx) - r) / cw)), maxx = Math.min(G.cols - 1, Math.floor((Math.max(ax, bx) + r) / cw));
+	var miny = Math.max(0, Math.floor((Math.min(ay, by) - r) / ch)), maxy = Math.min(G.rows - 1, Math.floor((Math.max(ay, by) + r) / ch));
+	var dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+	for (var gy = miny; gy <= maxy; gy++) {
+		for (var gx = minx; gx <= maxx; gx++) {
+			var idx = gy * G.cols + gx;
+			if (G.hit[idx]) continue;
+			var cx = (gx + .5) * cw, cy = (gy + .5) * ch;
+			var t = L ? ((cx - ax) * dx + (cy - ay) * dy) / L : 0;
+			if (t < 0) t = 0; else if (t > 1) t = 1;
+			var px = ax + dx * t - cx, py = ay + dy * t - cy;
+			if (px * px + py * py <= r * r * .8) { G.hit[idx] = 1; G.n++; }
+		}
+	}
+}
+
+function scrStroke(x, y) {
+	var G = SCR_G; if (!G || G.done) return;
+	var ctx = G.ctx, R = 24;
+	ctx.globalCompositeOperation = 'destination-out';
+	ctx.lineWidth = R * 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+	ctx.strokeStyle = '#000'; ctx.fillStyle = '#000';
+	var ax, ay;
+	if (G.last) {
+		ax = G.last.x; ay = G.last.y;
+		ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(x, y); ctx.stroke();
+	} else {
+		ax = x; ay = y;
+		ctx.beginPath(); ctx.arc(x, y, R, 0, 6.2832); ctx.fill();
+	}
+	G.last = { x: x, y: y };
+	scrMark(ax, ay, x, y, R);
+	var pct = G.n / (G.cols * G.rows);
+	if (pct >= .42) scrDone();
+	else if (pct >= .12) document.getElementById('atdScrHint').textContent = '继续刮… 已经刮开 ' + Math.round(pct * 100) + '%';
+}
+
+function scrDone() {
+	var G = SCR_G; if (!G || G.done) return;
+	G.done = true;
+	G.cv.classList.add('gone');
+	document.getElementById('atdScrHint').textContent = '✨ 刮开了！这国的足迹归你了';
+	var cc = SCR_CC;
+	setTimeout(function () {
+		atdScrClose();
+		if (!cc) return;
+		SCR[cc] = 1; scrSave();
+		var old = document.querySelector('.atd-fp-card[data-cc="' + cc + '"]');
+		if (old && old.parentNode) old.parentNode.replaceChild(atdFpCard(cc), old);
+	}, 380);
+}
+
+(function () {
+	var box = document.getElementById('atdScr'), cv = document.getElementById('atdScrCv'), xb = document.getElementById('atdScrX');
+	if (!box || !cv) return;
+	function pt(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+	cv.addEventListener('pointerdown', function (e) {
+		if (!SCR_G || SCR_G.done) return;
+		e.preventDefault();
+		SCR_G.drawing = true; SCR_G.last = null;
+		try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+		var p = pt(e); scrStroke(p.x, p.y);
+	});
+	cv.addEventListener('pointermove', function (e) {
+		if (!SCR_G || !SCR_G.drawing || SCR_G.done) return;
+		e.preventDefault();
+		var p = pt(e); scrStroke(p.x, p.y);
+	});
+	function up() { if (SCR_G) { SCR_G.drawing = false; SCR_G.last = null; } }
+	cv.addEventListener('pointerup', up);
+	cv.addEventListener('pointercancel', up);
+	if (xb) xb.onclick = atdScrClose;
+	box.onclick = function (e) { if (e.target === box) atdScrClose(); };
+	document.addEventListener('keydown', function (e) {
+		if ((e.key === 'Escape' || e.keyCode === 27) && box.classList.contains('open')) atdScrClose();
+	});
+})();
+
 atdFpSync();
 
 atdPoll();
