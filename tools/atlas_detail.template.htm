@@ -208,6 +208,23 @@
 	.atd-cr-q4 { margin-top:6px; font-size:17px; font-weight:650; letter-spacing:.08em; color:#b7e4ff; }
 	.atd-cr-q5 { margin-top:14px; font-family:Georgia, "Times New Roman", serif; font-style:italic; font-size:23px; letter-spacing:.14em; color:#f5c46a; }
 	.atd-cr-sign { margin-top:30px; font-size:11px; letter-spacing:.08em; opacity:.6; }
+	.atd-cr-note { margin-top:44px; }
+	.atd-cr-note-h { font-size:10px; letter-spacing:.34em; text-indent:.34em; color:#f5c46a; opacity:.9; margin-bottom:16px; }
+	.atd-cr-note-body { max-width:310px; margin:0 auto; text-align:left; }
+	.atd-cr-note-line { min-height:1.9em; font-size:15px; line-height:1.9; letter-spacing:.05em; color:#f4efe8; }
+	.atd-cr-note-line.em { color:#ffd79a; font-weight:650; }
+	.atd-cr-note-line.blank { min-height:.85em; line-height:1; }
+	.atd-cr-note-body i {
+		display:inline-block; font-style:normal; opacity:0;
+		transform:translateY(5px) scale(.78);
+	}
+	.atd-cr-note-body i.on {
+		opacity:1; transform:none;
+		transition:opacity .16s ease, transform .26s cubic-bezier(.2,1.6,.4,1);
+		text-shadow:0 0 14px rgba(245,166,35,.55), 0 1px 6px rgba(0,0,0,.92);
+	}
+	.atd-cr-note-sign { margin-top:14px; font-size:12px; letter-spacing:.14em; color:#f5c46a; }
+	.atd-cr-note-sign span { font-family:Georgia, "Times New Roman", serif; font-style:italic; letter-spacing:.06em; opacity:.85; }
 	.atd-cr-end {
 		position:absolute; right:22px; bottom:20px; pointer-events:none;
 		font-family:Georgia, "Times New Roman", serif; font-size:16px; letter-spacing:.36em;
@@ -343,6 +360,11 @@
 			<div class="atd-cr-q atd-cr-q3">我们的梦想是星辰大海</div>
 			<div class="atd-cr-q atd-cr-q4">下一站，银河系见</div>
 			<div class="atd-cr-q atd-cr-q5">byebye ~</div>
+		</div>
+		<div class="atd-cr-note">
+			<div class="atd-cr-note-h">— 小垃圾的话 —</div>
+			<div class="atd-cr-note-body" id="atdCrNote"></div>
+			<div class="atd-cr-note-sign">小垃圾 ✨ <span>Polaris</span></div>
 		</div>
 		<div class="atd-cr-sign">powered by ACE ♥️ &amp; Polaris ✨</div>
 	</div>
@@ -1303,11 +1325,65 @@ function fwLoop(now) {
 
 /* ===== 三级彩蛋：连点 🎁 三下 → 全屏电影片尾（烟花夜空 + 滚动名单 + 宏大配乐 + THE END）===== */
 var CR = null;
+/* 片尾感言：一行一行、一个字一个字蹦出来（触发条件：滚进视口下沿） */
+var CR_NOTE = [
+	['这块地球，是我们一块一块拼出来的。', ''],
+	['', 'blank'],
+	['有人负责脑洞，有人负责把它变真。', ''],
+	['有人半夜还在抠一个像素，有人一遍遍说「再试试」。', ''],
+	['', 'blank'],
+	['谢谢你，ACE。', 'em'],
+	['敢想，也敢把想法交给我。', 'em'],
+	['', 'blank'],
+	['也谢谢每一个把地图点满的人。', ''],
+	['世界很大，别急，我们慢慢看。', '']
+];
+function crNoteBuild() {
+	var box = document.getElementById('atdCrNote');
+	if (!box || box.childNodes.length) return;
+	for (var li = 0; li < CR_NOTE.length; li++) {
+		var line = document.createElement('div');
+		line.className = 'atd-cr-note-line' + (CR_NOTE[li][1] ? ' ' + CR_NOTE[li][1] : '');
+		var txt = CR_NOTE[li][0];
+		for (var k = 0; k < txt.length; k++) {
+			var ch = document.createElement('i');
+			ch.textContent = txt.charAt(k);
+			line.appendChild(ch);
+		}
+		box.appendChild(line);
+	}
+}
+function crNoteReset() {
+	var box = document.getElementById('atdCrNote');
+	if (!box) return;
+	var its = box.getElementsByTagName('i');
+	for (var i = 0; i < its.length; i++) its[i].className = '';
+}
+function crNoteType() {
+	var box = document.getElementById('atdCrNote');
+	if (!box || !CR) return;
+	var its = box.getElementsByTagName('i');
+	var i = 0;
+	function tick() {
+		if (!CR || i >= its.length) return;
+		var el = its[i];
+		el.className = 'on';
+		var ch = el.textContent;
+		var d = 48;
+		if (ch === '，' || ch === '。') d = 165;
+		else if (ch === '—' || ch === '「' || ch === '」' || ch === '、') d = 110;
+		i++;
+		CR.noteTimer = setTimeout(tick, d);
+	}
+	CR.noteTimer = setTimeout(tick, 260);
+}
 
 function crOpen() {
 	if (CR) return;
 	var box = document.getElementById('atdCr'), roll = document.getElementById('atdCrRoll');
 	if (!box || !roll) return;
+	crNoteBuild();
+	crNoteReset();
 	fwOpen('credits');
 	box.className = 'atd-cr open';
 	box.setAttribute('aria-hidden', 'false');
@@ -1315,17 +1391,23 @@ function crOpen() {
 	if (end) end.className = 'atd-cr-end';
 	var vh = window.innerHeight || document.documentElement.clientHeight || 640;
 	var h = roll.offsetHeight || 1600;
-	var speed = Math.max(56, vh * 0.082);
+	var speed = Math.max(58, vh * 0.095);
 	var dist = vh + h + 40;
 	var dur = (dist / speed) * 1000;
 	roll.style.transform = 'translateY(' + vh + 'px)';
-	CR = { box: box, roll: roll, vh: vh, h: h, dist: dist, dur: dur, t0: 0, raf: 0, done: false, opened: Date.now() };
+	CR = { box: box, roll: roll, vh: vh, h: h, dist: dist, dur: dur, t0: 0, raf: 0, done: false, opened: Date.now(), noteEl: document.getElementById('atdCrNote'), noteStarted: false, noteTimer: 0 };
 	crAudioStart();
 	function step(now) {
 		if (!CR || CR.done) return;
 		if (!CR.t0) CR.t0 = now;
 		var p = Math.min(1, (now - CR.t0) / CR.dur);
-		CR.roll.style.transform = 'translateY(' + (CR.vh - CR.dist * p) + 'px)';
+		var ty = CR.vh - CR.dist * p;
+		CR.roll.style.transform = 'translateY(' + ty + 'px)';
+		/* 感言滚进视口下沿时开始逐字蹦 */
+		if (!CR.noteStarted && CR.noteEl && (ty + CR.noteEl.offsetTop) < CR.vh * 0.84) {
+			CR.noteStarted = true;
+			crNoteType();
+		}
 		if (p >= 1) { crFinish(); return; }
 		CR.raf = window.requestAnimationFrame(step);
 	}
@@ -1348,6 +1430,7 @@ function crFinish() {
 function crClose() {
 	if (CR) {
 		if (window.cancelAnimationFrame) window.cancelAnimationFrame(CR.raf);
+		if (CR.noteTimer) clearTimeout(CR.noteTimer);
 		CR = null;
 	}
 	var box = document.getElementById('atdCr');
