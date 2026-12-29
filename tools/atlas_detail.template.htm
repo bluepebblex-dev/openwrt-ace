@@ -121,6 +121,8 @@
 	.atd-fp-r.w { grid-column:1 / -1; }
 	.atd-fp-r .k { flex:none; font-size:10px; line-height:1.7; padding:0 5px; border-radius:5px; background:rgba(127,127,127,.12); opacity:.8; white-space:nowrap; }
 	.atd-fp-r .v { min-width:0; word-break:break-word; }
+	.atd-fp-r .v a { color:inherit; text-decoration:none; border-bottom:1px dotted rgba(127,127,127,.45); cursor:pointer; }
+	.atd-fp-r .v a:hover, .atd-fp-r .v a:active { border-bottom-color:#d98d22; opacity:.85; }
 	.atd-fp-more-btn { display:none; margin-top:8px; font:inherit; font-size:11px; padding:4px 12px; border-radius:999px;
 		border:1px solid rgba(127,127,127,.28); background:rgba(127,127,127,.06); color:inherit; cursor:pointer; }
 	.atd-fp-empty { font-size:12px; opacity:.6; padding:8px 2px 2px; }
@@ -160,6 +162,8 @@
 	.atd-scr-under .atd-fp-rows { gap:7px 10px; }
 	.atd-scr-under .atd-fp-r { color:#e8edf4; font-size:12px; }
 	.atd-scr-under .atd-fp-r .k { background:rgba(255,255,255,.12); color:#dfe6f0; opacity:.95; }
+	.atd-scr-under .atd-fp-r .v a { border-bottom-color:rgba(245,166,35,.55); }
+	.atd-scr-under .atd-fp-r .v a:hover { border-bottom-color:#f5a623; }
 	.atd-scr-cv { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:crosshair;
 		transition:opacity .3s ease; }
 	.atd-scr-cv.gone { opacity:0; pointer-events:none; }
@@ -569,6 +573,8 @@ var REST = [];           /* 未点亮 cc 列表 */
 /* 点亮地球：cc 中心点表（[lon,lat,中文名]），aq 单独当南极意象点 */
 var QUESTS = %%QUESTS%%;   /* 地球攻略清单（cc/group/name/hook/url，由 tools/make_atlas_detail.py 注入） */
 var FOOTPRINTS = %%FOOTPRINTS%%;   /* 足迹回顾：cc -> [吃,喝,玩,历史,文化,艺术,景点,冷知识] */
+var FP_URLS = %%FP_URLS%%;         /* cc -> [8 条链接]，中文维基精确条目优先，搜索兜底 */
+var FP_CC_URL = %%FP_CC_URL%%;     /* cc -> 国家条目链接 */
 var CC = %%CCTABLE%%;
 CC.AQ = [10.0, -75.0, '南极洲'];   /* 极地意象点，不进分母 */
 
@@ -1217,6 +1223,17 @@ var FP_COLS = [
 var FP_EXP = {};        /* cc -> 1 已展开（只影响手机端） */
 var FP_SIG = null;      /* 已点亮集合签名，变了才重建 */
 
+function atdFpVal(cc, i, text) {
+	var u = (FP_URLS[cc] && FP_URLS[cc][i]) || '';
+	var a = document.createElement('a');
+	a.href = u;
+	a.target = '_blank';
+	a.rel = 'noopener noreferrer';
+	a.textContent = text;
+	a.title = '点文字查看中文维基资料';
+	return a;
+}
+
 function atdFpCard(cc) {
 	var fp = FOOTPRINTS[cc], meta = CC[cc] || ['', '', cc];
 	var scr = !!(SCR[cc]);
@@ -1227,6 +1244,12 @@ function atdFpCard(cc) {
 	top.className = 'atd-fp-top';
 	top.innerHTML = '<span class="fl">' + atdFlag(cc) + '</span>';
 	var nm = document.createElement('b'); nm.textContent = meta[2];
+	if (FP_CC_URL[cc]) {
+		var na = document.createElement('a');
+		na.href = FP_CC_URL[cc]; na.target = '_blank'; na.rel = 'noopener noreferrer';
+		na.textContent = meta[2]; na.title = '点国名查看中文维基条目';
+		nm = na;
+	}
 	var code = document.createElement('small'); code.textContent = cc;
 	var dt = document.createElement('span'); dt.className = 'dt';
 	dt.textContent = (LIT[cc] && LIT[cc].first) ? '首亮 ' + LIT[cc].first : '已点亮';
@@ -1250,7 +1273,8 @@ function atdFpCard(cc) {
 		var r = document.createElement('div');
 		r.className = 'atd-fp-r' + (col.m ? ' m' : '') + (col.w ? ' w' : '');
 		var k = document.createElement('span'); k.className = 'k'; k.textContent = col.k;
-		var v = document.createElement('span'); v.className = 'v'; v.textContent = (fp && fp[col.i]) || '—';
+		var v = document.createElement('span'); v.className = 'v';
+		v.appendChild(atdFpVal(cc, col.i, (fp && fp[col.i]) || '—'));
 		r.appendChild(k); r.appendChild(v);
 		rows.appendChild(r);
 	}
@@ -1339,7 +1363,8 @@ function atdScrRows(cc) {
 		var r = document.createElement('div');
 		r.className = 'atd-fp-r' + (col.w ? ' w' : '');
 		var k = document.createElement('span'); k.className = 'k'; k.textContent = col.k;
-		var v = document.createElement('span'); v.className = 'v'; v.textContent = fp[col.i] || '—';
+		var v = document.createElement('span'); v.className = 'v';
+		v.appendChild(atdFpVal(cc, col.i, fp[col.i] || '—'));
 		r.appendChild(k); r.appendChild(v);
 		rows.appendChild(r);
 	}

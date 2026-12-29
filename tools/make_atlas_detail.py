@@ -191,5 +191,21 @@ html = html.replace("%%FOOTPRINTS%%", fp_json)
 if "%%FOOTPRINTS%%" in html:
     sys.exit("%%FOOTPRINTS%% placeholder missing in template")
 
+# 足迹回顾的点击链接：离线预生成 files/usr/share/ace/atlas/footprints_urls.json
+# （cc -> [8 条中文维基 URL] 与 cc -> 国家条目 URL），无运行时外部请求
+URL_FILE = os.path.join(ROOT, "files/usr/share/ace/atlas/footprints_urls.json")
+with io.open(URL_FILE, encoding="utf-8") as uf:
+    fp_urls = json.load(uf)
+if set(fp_urls.get("items", {})) != set(ALL_CC):
+    sys.exit("footprints_urls.json: country set mismatch")
+for cc, arr in fp_urls["items"].items():
+    if len(arr) != 8 or any(not isinstance(u, str) or not u.startswith("https://zh.wikipedia.org/") for u in arr):
+        sys.exit("footprints_urls.json: bad URLs for %s" % cc)
+urls_json = json.dumps(fp_urls["items"], ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+ccu_json = json.dumps(fp_urls["cc"], ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+html = html.replace("%%FP_URLS%%", urls_json).replace("%%FP_CC_URL%%", ccu_json)
+if "%%FP_URLS%%" in html or "%%FP_CC_URL%%" in html:
+    sys.exit("FP_URLS/FP_CC_URL placeholder missing in template")
+
 io.open(OUT, "w", encoding="utf-8").write(html)
 print("written:", OUT, len(html), "bytes")

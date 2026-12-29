@@ -87,6 +87,7 @@ cp files/usr/share/ace/atlas/parse.awk "$STAGE/ace/usr/share/ace/atlas/parse.awk
 cp files/usr/share/ace/atlas/quests.tsv "$STAGE/ace/usr/share/ace/atlas/quests.tsv"
 # 足迹回顾：249 国 × 8 栏文本（吃/喝/玩/历史/文化/艺术/景点/冷知识），生成器注入详情页
 cp files/usr/share/ace/atlas/footprints.tsv "$STAGE/ace/usr/share/ace/atlas/footprints.tsv"
+cp files/usr/share/ace/atlas/footprints_urls.json "$STAGE/ace/usr/share/ace/atlas/footprints_urls.json"
 # 用户数据保留：/etc/ace 下（state.json / diag.db / atlas/lifetime.tsv / atlas/gt.db）
 # 不在包内、opkg 升级不碰；sysupgrade 靠 keep.d 整目录保留，固件升级也不丢。
 cp files/lib/upgrade/keep.d/ace "$STAGE/ace/lib/upgrade/keep.d/ace"
