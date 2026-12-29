@@ -103,6 +103,42 @@
 		.atd-q .qs{ font-size:9.5px; padding:2px 5px; }
 	}
 
+	/* 足迹回顾：只展示已点亮国家，未点亮只留占位 */
+	.atd-fp { margin-top: 14px; }
+	.atd-fp-h { font-size:13px; font-weight:650; margin-bottom:4px; display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+	.atd-fp-h .sub { font-weight:400; font-size:11px; opacity:.6; }
+	.atd-fp-h .cnt { margin-left:auto; font-size:11px; opacity:.65; font-variant-numeric:tabular-nums; }
+	.atd-fp-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:10px; }
+	.atd-fp-card { border-radius:14px; border:1px solid rgba(127,127,127,.18); background:rgba(127,127,127,.05); padding:10px 11px 9px; min-width:0; }
+	.atd-fp-top { display:flex; align-items:center; gap:7px; margin-bottom:8px; min-width:0; }
+	.atd-fp-top .fl { flex:none; width:26px; height:19px; display:flex; align-items:center; justify-content:center; }
+	.atd-fp-top .fl img { max-width:26px; max-height:19px; width:auto; height:auto; border-radius:3px; display:block; }
+	.atd-fp-top b { font-size:13.5px; font-weight:650; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+	.atd-fp-top small { font-size:10px; opacity:.5; margin-left:2px; white-space:nowrap; }
+	.atd-fp-top .dt { margin-left:auto; flex:none; font-size:10px; opacity:.55; white-space:nowrap; }
+	.atd-fp-rows { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px 10px; }
+	.atd-fp-r { display:flex; gap:5px; font-size:11.5px; line-height:1.55; min-width:0; align-items:flex-start; }
+	.atd-fp-r.w { grid-column:1 / -1; }
+	.atd-fp-r .k { flex:none; font-size:10px; line-height:1.7; padding:0 5px; border-radius:5px; background:rgba(127,127,127,.12); opacity:.8; white-space:nowrap; }
+	.atd-fp-r .v { min-width:0; word-break:break-word; }
+	.atd-fp-more-btn { display:none; margin-top:8px; font:inherit; font-size:11px; padding:4px 12px; border-radius:999px;
+		border:1px solid rgba(127,127,127,.28); background:rgba(127,127,127,.06); color:inherit; cursor:pointer; }
+	.atd-fp-empty { font-size:12px; opacity:.6; padding:8px 2px 2px; }
+	.atd-fp-lock { margin-top:12px; padding-top:10px; border-top:1px dashed rgba(127,127,127,.22); }
+	.atd-fp-lock-t { font-size:11.5px; opacity:.62; margin-bottom:6px; }
+	.atd-fp-lock-t b { font-weight:650; }
+	.atd-fp-locks { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+	.atd-fp-locks i { font-style:normal; font-size:10px; letter-spacing:.05em; padding:3px 8px; border-radius:7px;
+		border:1px dashed rgba(127,127,127,.28); color:rgba(127,127,127,.75); background:rgba(127,127,127,.03); }
+	.atd-fp-locks i.more { border-style:solid; border-color:transparent; background:rgba(127,127,127,.10); letter-spacing:0; }
+	.atd-fp-all { font-size:12px; color:#d98d22; opacity:.95; margin-top:2px; }
+	@media (max-width:720px){
+		.atd-fp-grid { grid-template-columns:1fr; }
+		.atd-fp-card:not(.exp) .atd-fp-r.m { display:none; }
+		.atd-fp-more-btn { display:inline-block; }
+		.atd-fp-rows { gap:5px 8px; }
+	}
+
 	/* 攻略三重确认 */
 	.atd-qtm { position:fixed; inset:0; z-index:10010; display:none; align-items:center; justify-content:center; padding:20px;
 		background:rgba(8,10,16,.72); backdrop-filter:blur(5px); }
@@ -370,6 +406,11 @@
 		<div id="atdQuest"></div>
 	</div>
 
+	<div class="atd-card atd-fp">
+		<div class="atd-fp-h">👣 足迹回顾 <span class="sub">只展示已点亮国家 · 点亮越多解锁越多</span><span class="cnt" id="atdFpCnt"></span></div>
+		<div id="atdFp"><div class="atd-fp-empty">正在读取足迹…</div></div>
+	</div>
+
 	<div class="atd-foot">powered by ACE ♥️ &amp; Polaris ✨</div>
 </div>
 
@@ -476,6 +517,7 @@ var REST = [];           /* 未点亮 cc 列表 */
 
 /* 点亮地球：cc 中心点表（[lon,lat,中文名]），aq 单独当南极意象点 */
 var QUESTS = %%QUESTS%%;   /* 地球攻略清单（cc/group/name/hook/url，由 tools/make_atlas_detail.py 注入） */
+var FOOTPRINTS = %%FOOTPRINTS%%;   /* 足迹回顾：cc -> [吃,喝,玩,历史,文化,艺术,景点,冷知识] */
 var CC = %%CCTABLE%%;
 CC.AQ = [10.0, -75.0, '南极洲'];   /* 极地意象点，不进分母 */
 
@@ -915,6 +957,9 @@ function atdRender() {
 	/* 地球攻略（已点亮就显示首亮日期） */
 	atdQuestSync();
 
+	/* 足迹回顾（已点亮国家解锁 8 栏） */
+	atdFpSync();
+
 	/* 护照 */
 	var pc = document.getElementById('atdPassCnt');
 	pc.textContent = '· ' + lit + ' 国';
@@ -1106,6 +1151,109 @@ function atdQtYes() {
 	});
 	atdQuestSync();
 })();
+
+/* ===== 足迹回顾：已点亮国家解锁 8 栏，未点亮只留占位 ===== */
+var FP_COLS = [
+	{ k: '🍜吃', i: 0, m: false, w: false },
+	{ k: '🥤喝', i: 1, m: false, w: false },
+	{ k: '🎈玩', i: 2, m: false, w: false },
+	{ k: '📍景点', i: 6, m: false, w: false },
+	{ k: '🧧文化', i: 4, m: true, w: false },
+	{ k: '🎨艺术', i: 5, m: true, w: false },
+	{ k: '📜历史', i: 3, m: true, w: true },
+	{ k: '💡冷知识', i: 7, m: true, w: true }
+];
+var FP_EXP = {};        /* cc -> 1 已展开（只影响手机端） */
+var FP_SIG = null;      /* 已点亮集合签名，变了才重建 */
+
+function atdFpCard(cc) {
+	var fp = FOOTPRINTS[cc], meta = CC[cc] || ['', '', cc];
+	var d = document.createElement('div');
+	d.className = 'atd-fp-card' + (FP_EXP[cc] ? ' exp' : '');
+	d.setAttribute('data-cc', cc);
+	var top = document.createElement('div');
+	top.className = 'atd-fp-top';
+	top.innerHTML = '<span class="fl">' + atdFlag(cc) + '</span>';
+	var nm = document.createElement('b'); nm.textContent = meta[2];
+	var code = document.createElement('small'); code.textContent = cc;
+	var dt = document.createElement('span'); dt.className = 'dt';
+	dt.textContent = (LIT[cc] && LIT[cc].first) ? '首亮 ' + LIT[cc].first : '已点亮';
+	top.appendChild(nm); top.appendChild(code); top.appendChild(dt);
+	d.appendChild(top);
+
+	var rows = document.createElement('div');
+	rows.className = 'atd-fp-rows';
+	for (var i = 0; i < FP_COLS.length; i++) {
+		var col = FP_COLS[i];
+		var r = document.createElement('div');
+		r.className = 'atd-fp-r' + (col.m ? ' m' : '') + (col.w ? ' w' : '');
+		var k = document.createElement('span'); k.className = 'k'; k.textContent = col.k;
+		var v = document.createElement('span'); v.className = 'v'; v.textContent = (fp && fp[col.i]) || '—';
+		r.appendChild(k); r.appendChild(v);
+		rows.appendChild(r);
+	}
+	d.appendChild(rows);
+
+	var btn = document.createElement('button');
+	btn.type = 'button';
+	btn.className = 'atd-fp-more-btn';
+	btn.textContent = FP_EXP[cc] ? '收起 ▴' : '展开全部 8 栏 ▾';
+	btn.onclick = function () {
+		if (FP_EXP[cc]) { delete FP_EXP[cc]; d.classList.remove('exp'); btn.textContent = '展开全部 8 栏 ▾'; }
+		else { FP_EXP[cc] = 1; d.classList.add('exp'); btn.textContent = '收起 ▴'; }
+	};
+	d.appendChild(btn);
+	return d;
+}
+
+function atdFpSync() {
+	var root = document.getElementById('atdFp');
+	if (!root) return;
+	var lit = [], cc, i, locked = 0;
+	for (cc in LIT) { if (cc !== 'AQ' && FOOTPRINTS[cc]) lit.push(cc); }
+	for (cc in CC) { if (cc !== 'AQ' && !LIT[cc]) locked++; }
+	/* 最近点亮的排前面；同一天按 cc 排，保证顺序稳定不抖动 */
+	lit.sort(function (a, b) {
+		var fa = (LIT[a].first || ''), fb = (LIT[b].first || '');
+		if (fa !== fb) return fa < fb ? 1 : -1;
+		return a < b ? -1 : (a > b ? 1 : 0);
+	});
+	var sig = lit.slice().sort().join(',');
+	if (sig !== FP_SIG) {
+		FP_SIG = sig;
+		root.innerHTML = '';
+		if (!lit.length) {
+			var em = document.createElement('div');
+			em.className = 'atd-fp-empty';
+			em.textContent = '还没点亮任何国家 —— 点亮第一个，这里就会留下它的足迹。';
+			root.appendChild(em);
+		} else {
+			var grid = document.createElement('div');
+			grid.className = 'atd-fp-grid';
+			for (i = 0; i < lit.length; i++) grid.appendChild(atdFpCard(lit[i]));
+			root.appendChild(grid);
+		}
+		var lock = document.createElement('div');
+		lock.className = 'atd-fp-lock';
+		if (!locked) {
+			lock.innerHTML = '<div class="atd-fp-all">🎉 249 / 249 全部点亮 —— 地球的每一块足迹都已解锁。</div>';
+		} else {
+			var t = document.createElement('div');
+			t.className = 'atd-fp-lock-t';
+			t.innerHTML = '🔒 未点亮 <b>' + locked + '</b> 个 · 点亮后解锁该国的 吃 / 喝 / 玩 / 景点 / 文化 / 艺术 / 历史 / 冷知识';
+			var chip = document.createElement('div');
+			chip.className = 'atd-fp-locks';
+			var show = Math.min(locked, 12);
+			for (i = 0; i < show; i++) { var s = document.createElement('i'); s.textContent = '？？？'; chip.appendChild(s); }
+			if (locked > show) { var m = document.createElement('i'); m.className = 'more'; m.textContent = '×' + (locked - show); chip.appendChild(m); }
+			lock.appendChild(t); lock.appendChild(chip);
+		}
+		root.appendChild(lock);
+	}
+	var cnt = document.getElementById('atdFpCnt');
+	if (cnt) cnt.textContent = '已解锁 ' + lit.length + ' / ' + DENOM + ' 国';
+}
+atdFpSync();
 
 atdPoll();
 setInterval(atdPoll, 5000);

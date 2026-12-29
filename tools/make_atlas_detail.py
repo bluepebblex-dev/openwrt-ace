@@ -161,5 +161,35 @@ html = html.replace("%%QUESTS%%", json.dumps(quests, ensure_ascii=False))
 if "%%QUESTS%%" in html:
     sys.exit("%%QUESTS%% placeholder missing in template")
 
+# 足迹回顾：files/usr/share/ace/atlas/footprints.tsv
+# （cc / 吃 / 喝 / 玩 / 历史 / 文化 / 艺术 / 景点 / 冷知识，249 行，只随本页注入，不开放写接口）
+FP_FILE = os.path.join(ROOT, "files/usr/share/ace/atlas/footprints.tsv")
+footprints, seen_fp = {}, set()
+with io.open(FP_FILE, encoding="utf-8") as ff:
+    for line in ff:
+        line = line.rstrip("\n")
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) != 9:
+            sys.exit("footprints.tsv: bad line (%d cols): %r" % (len(parts), line[:60]))
+        cc = parts[0]
+        if cc not in CC or cc == "AQ":
+            sys.exit("footprints.tsv: %s not in CC table" % cc)
+        if cc in seen_fp:
+            sys.exit("footprints.tsv: duplicate %s" % cc)
+        if any(not x.strip() for x in parts[1:]):
+            sys.exit("footprints.tsv: empty field in %s" % cc)
+        seen_fp.add(cc)
+        footprints[cc] = parts[1:]
+missing_fp = [c for c in ALL_CC if c not in footprints]
+if missing_fp:
+    sys.exit("footprints.tsv: missing %d countries: %s" % (len(missing_fp), ",".join(missing_fp[:10])))
+print("足迹回顾:", len(footprints), "国")
+fp_json = json.dumps(footprints, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+html = html.replace("%%FOOTPRINTS%%", fp_json)
+if "%%FOOTPRINTS%%" in html:
+    sys.exit("%%FOOTPRINTS%% placeholder missing in template")
+
 io.open(OUT, "w", encoding="utf-8").write(html)
 print("written:", OUT, len(html), "bytes")
