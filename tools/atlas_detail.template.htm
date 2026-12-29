@@ -424,22 +424,59 @@ var SHAPES = %%SHAPES%%;
 		}
 	}
 
-	/* 极地意象点：南/北，未打卡=暗灰圈，已打卡=冰蓝实心 */
+	/* 极地版图：南极 = 南极帽（lat<=-60 的极冠投影，含南极大陆与环南极海；
+	   真实海岸环 AQ 在球底背面几乎不可见，极冠帽在边缘能看见一条蓝带）；
+	   北极 = 北冰洋冰冠（lat>=76，不盖陆地）。 */
+	function polarRings(key) {
+		var ring = [], lo;
+		if (key === 'south') {
+			for (lo = -180; lo <= 180; lo += 4) ring.push(lo, -60);
+			return [ring];
+		}
+		for (lo = -180; lo <= 180; lo += 6) ring.push(lo, 76);
+		return [ring];
+	}
+	/* 极地版图 + 意象点：已打卡 = 整块极地版图冰蓝点亮（不要求意象点在正面，
+	   南极洲在球底边缘也要画可见部分）；未打卡 = 暗灰虚线圈 */
 	function drawPolar() {
 		var pts = [
 			{ key: 'south', lon: 10.0, lat: -75.0, em: '🐧' },
 			{ key: 'north', lon: 15.0, lat: 78.0, em: '🦌' }
 		];
+		var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
 		for (var i = 0; i < pts.length; i++) {
 			var t = pts[i], p = project(llv(t.lon, t.lat));
-			if (p.z <= 0.03) continue;
 			var on = POLAR[t.key];
+			var r = 5 * Math.pow(zoom, 0.45) * KS;
+			/* 版图填充：独立于意象点可见性，环内可见点由 ringPath 过滤 */
+			if (on) {
+				var rings = polarRings(t.key);
+				if (rings && rings.length) {
+					var gc = p.z > 0.03 ? p : project(llv(t.lon, t.key === 'south' ? -80 : 80));
+					ctx.save();
+					var g0 = ctx.createRadialGradient(gc.x, gc.y, 0, gc.x, gc.y, Math.max(30, RZ * 0.62));
+					g0.addColorStop(0, dark ? 'rgba(150,205,255,.92)' : 'rgba(120,180,245,.92)');
+					g0.addColorStop(0.6, dark ? 'rgba(96,150,225,.84)' : 'rgba(86,144,224,.84)');
+					g0.addColorStop(1, dark ? 'rgba(70,120,205,.74)' : 'rgba(64,112,200,.76)');
+					ctx.beginPath();
+					var any = false;
+					for (var k = 0; k < rings.length; k++) if (ringPath(rings[k])) any = true;
+					if (any) {
+						ctx.fillStyle = g0; ctx.fill();
+						ctx.lineWidth = 1.35 * KS; ctx.strokeStyle = 'rgba(190,225,255,.9)'; ctx.stroke();
+						ctx.shadowColor = 'rgba(96,160,255,.9)'; ctx.shadowBlur = 10 * KS;
+						ctx.stroke(); ctx.shadowBlur = 0;
+					}
+					ctx.restore();
+				}
+			}
+			if (p.z <= 0.03) continue;
 			var aa = Math.min(1, (p.z - 0.03) / 0.2);
 			ctx.save(); ctx.globalAlpha = aa;
-			var r = 5 * Math.pow(zoom, 0.45) * KS;
 			if (on) {
+				/* 中心蓝点 + 光晕 */
 				var g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3);
-				g.addColorStop(0, 'rgba(96,150,220,.6)');
+				g.addColorStop(0, 'rgba(150,210,255,.7)');
 				g.addColorStop(1, 'rgba(96,150,220,0)');
 				ctx.beginPath(); ctx.arc(p.x, p.y, r * 3, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
 				ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
