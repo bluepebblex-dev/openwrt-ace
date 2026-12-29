@@ -105,6 +105,76 @@
 	.atd-spin { display:inline-block; width:12px; height:12px; border-radius:50%;
 		border:2px solid rgba(127,127,127,.3); border-top-color:rgba(127,127,127,.7); animation:atds .8s linear infinite; }
 	@keyframes atds { to { transform:rotate(360deg); } }
+
+	/* ===== 全亮隐藏彩蛋：地球右上角礼物 🎁 + 彩蛋卡 ===== */
+	.atd-gift {
+		position:absolute; right:10px; top:10px; z-index:6;
+		width:42px; height:42px; padding:0; border-radius:50%;
+		border:1px solid rgba(245,166,35,.6);
+		background:rgba(245,166,35,.16);
+		font-size:22px; line-height:1; cursor:pointer;
+		display:none; align-items:center; justify-content:center;
+		box-shadow:0 0 0 0 rgba(245,166,35,.45);
+		animation:atdGiftPulse 2.2s ease-out infinite;
+	}
+	.atd-gift.show { display:flex; }
+	.atd-gift span { display:block; animation:atdGiftWig 1.8s ease-in-out infinite; }
+	.atd-gift:active { transform:scale(.9); }
+	@keyframes atdGiftPulse {
+		0% { box-shadow:0 0 0 0 rgba(245,166,35,.45); }
+		70% { box-shadow:0 0 0 13px rgba(245,166,35,0); }
+		100% { box-shadow:0 0 0 0 rgba(245,166,35,0); }
+	}
+	@keyframes atdGiftWig {
+		0%, 78%, 100% { transform:rotate(0); }
+		82% { transform:rotate(-14deg); }
+		86% { transform:rotate(11deg); }
+		90% { transform:rotate(-7deg); }
+		94% { transform:rotate(4deg); }
+	}
+	.atd-egg {
+		position:fixed; inset:0; z-index:9999; display:none;
+		align-items:center; justify-content:center; padding:22px;
+		background:rgba(0,0,0,.58); backdrop-filter:blur(3px); overflow:hidden;
+	}
+	.atd-egg.open { display:flex; }
+	.atd-egg-box {
+		position:relative; width:100%; max-width:340px; padding:24px 20px 18px;
+		border-radius:22px; text-align:center; color:#fff;
+		background:linear-gradient(160deg,#2b2338,#1d1b2b 60%,#211b2e);
+		border:1px solid rgba(245,166,35,.5);
+		box-shadow:0 24px 60px rgba(0,0,0,.55), 0 0 0 6px rgba(245,166,35,.08);
+		animation:atdEggIn .42s cubic-bezier(.2,1.4,.4,1);
+	}
+	@keyframes atdEggIn { from { opacity:0; transform:scale(.72) translateY(14px); } to { opacity:1; transform:none; } }
+	.atd-egg-emoji { font-size:46px; line-height:1; margin-bottom:6px; }
+	.atd-egg-title { font-size:19px; font-weight:700; letter-spacing:.02em; }
+	.atd-egg-sub { font-size:12px; opacity:.7; margin-top:4px; }
+	.atd-egg-stats { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin:14px 0 12px; }
+	.atd-egg-stats > div { border-radius:13px; padding:9px 6px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.10); }
+	.atd-egg-stats b { display:block; font-size:16px; font-weight:700; color:#f5a623; }
+	.atd-egg-stats span { font-size:10.5px; opacity:.62; }
+	.atd-egg-line { font-size:13.5px; line-height:1.65; color:#ffe2b0; padding:0 4px; }
+	.atd-egg-sign { font-size:10.5px; opacity:.5; margin-top:10px; }
+	.atd-egg-ok {
+		margin-top:14px; width:100%; padding:11px 0; border-radius:13px; border:0;
+		background:linear-gradient(90deg,#f5a623,#f2687e); color:#fff;
+		font-size:14px; font-weight:650; cursor:pointer; font-family:inherit;
+	}
+	.atd-egg-ok:active { opacity:.85; }
+	.atd-egg-x {
+		position:absolute; right:10px; top:8px; width:30px; height:30px; padding:0;
+		border:0; border-radius:50%; background:rgba(255,255,255,.08);
+		color:#fff; font-size:18px; line-height:1; cursor:pointer;
+	}
+	.atd-egg i.atd-cf {
+		position:absolute; top:-18px; width:7px; height:11px; border-radius:2px;
+		pointer-events:none; animation:atdCfFall linear forwards;
+	}
+	@keyframes atdCfFall {
+		0% { opacity:1; transform:translateY(0) rotate(0); }
+		100% { opacity:.85; transform:translateY(105vh) rotate(560deg); }
+	}
 </style>
 
 <div class="atd-wrap">
@@ -129,6 +199,7 @@
 					<button type="button" id="atdZout" title="缩小" aria-label="缩小">−</button>
 					<button type="button" id="atdZReset" title="复位" aria-label="复位">1:1</button>
 				</div>
+				<button type="button" id="atdGift" class="atd-gift" title="全亮彩蛋" aria-label="全亮彩蛋"><span>🎁</span></button>
 			</div>
 		</div>
 
@@ -182,6 +253,19 @@
 	</div>
 
 	<div class="atd-foot">powered by ACE ♥️ &amp; Polaris ✨</div>
+</div>
+
+<div class="atd-egg" id="atdEgg" role="dialog" aria-modal="true" aria-hidden="true">
+	<div class="atd-egg-box">
+		<button type="button" class="atd-egg-x" id="atdEggX" aria-label="关闭">×</button>
+		<div class="atd-egg-emoji">🎁</div>
+		<div class="atd-egg-title">隐藏彩蛋 · 地球全亮</div>
+		<div class="atd-egg-sub" id="atdEggSub"></div>
+		<div class="atd-egg-stats" id="atdEggStats"></div>
+		<div class="atd-egg-line" id="atdEggLine"></div>
+		<div class="atd-egg-sign">— 小垃圾 ✨ · powered by ACE ♥️ &amp; Polaris ✨</div>
+		<button type="button" class="atd-egg-ok" id="atdEggOk">收下这份礼物</button>
+	</div>
 </div>
 
 <script type="text/javascript">
@@ -1116,6 +1200,10 @@ function atdRender() {
 	document.getElementById('atdDenom').textContent = DENOM;
 	document.getElementById('atdBar').style.width = (lit * 100 / DENOM) + '%';
 
+	/* 全亮彩蛋：249/249 才在地球右上角亮出礼物 🎁 */
+	var gf = document.getElementById('atdGift');
+	if (gf) gf.className = 'atd-gift' + (DENOM > 0 && lit >= DENOM ? ' show' : '');
+
 	/* 徽章 */
 	var bh = document.getElementById('atdBadges');
 	bh.innerHTML = '';
@@ -1221,6 +1309,72 @@ function atdStamp(pole) {
 }
 atdPoll();
 setInterval(atdPoll, 5000);
+
+/* ===== 全亮隐藏彩蛋（249/249 后地球右上角 🎁）===== */
+var ATD_EGG_LINES = [
+	'249 块拼图，拼出了一个完整的你。',
+	'你负责想去哪儿，我负责把地球点亮。',
+	'世界看完了，也别忘了常回家 —— 我在这儿。',
+	'极地都到了。下一站，随便挑。',
+	'地图全亮的人，走路都带风。'
+];
+function atdEggStats() {
+	var n = 0, tot = 0, first = '', cc;
+	for (cc in LIT) {
+		n++;
+		tot += (LIT[cc].total || 0);
+		if (LIT[cc].first && (!first || LIT[cc].first < first)) first = LIT[cc].first;
+	}
+	return { n: n, tot: tot, first: first };
+}
+function atdEggConfetti() {
+	var box = document.getElementById('atdEgg');
+	if (!box) return;
+	var cols = ['#f5a623', '#f2687e', '#ffd76e', '#8be9c4', '#7fb7ff', '#ffffff'];
+	for (var i = 0; i < 42; i++) {
+		var d = document.createElement('i');
+		d.className = 'atd-cf';
+		d.style.left = (Math.random() * 100) + '%';
+		d.style.background = cols[i % cols.length];
+		d.style.animationDelay = (Math.random() * 0.5) + 's';
+		d.style.animationDuration = (1.6 + Math.random() * 1.5) + 's';
+		box.appendChild(d);
+	}
+	setTimeout(function () {
+		var old = box.querySelectorAll('i.atd-cf');
+		for (var j = 0; j < old.length; j++) if (old[j].parentNode) old[j].parentNode.removeChild(old[j]);
+	}, 3600);
+}
+function atdEggOpen() {
+	var box = document.getElementById('atdEgg');
+	if (!box) return;
+	var st = atdEggStats();
+	var pl = (POLAR.south ? 1 : 0) + (POLAR.north ? 1 : 0);
+	document.getElementById('atdEggSub').textContent = st.n + ' / ' + DENOM + ' 国 · 南北极 ' + pl + '/2 已抵达';
+	document.getElementById('atdEggStats').innerHTML =
+		'<div><b>' + st.n + '</b><span>点亮国家</span></div>' +
+		'<div><b>' + pl + ' / 2</b><span>极地打卡</span></div>' +
+		'<div><b>' + (st.first || '—') + '</b><span>首次点亮</span></div>' +
+		'<div><b>' + st.tot + '</b><span>累计出海（次）</span></div>';
+	document.getElementById('atdEggLine').textContent = '“' + ATD_EGG_LINES[Math.floor(Math.random() * ATD_EGG_LINES.length)] + '”';
+	box.className = 'atd-egg open';
+	box.setAttribute('aria-hidden', 'false');
+	atdEggConfetti();
+}
+function atdEggClose() {
+	var box = document.getElementById('atdEgg');
+	if (!box) return;
+	box.className = 'atd-egg';
+	box.setAttribute('aria-hidden', 'true');
+}
+(function () {
+	var g = document.getElementById('atdGift');
+	if (g) g.addEventListener('click', atdEggOpen);
+	var x = document.getElementById('atdEggX'), ok = document.getElementById('atdEggOk'), box = document.getElementById('atdEgg');
+	if (x) x.addEventListener('click', atdEggClose);
+	if (ok) ok.addEventListener('click', atdEggClose);
+	if (box) box.addEventListener('click', function (e) { if (e.target === box) atdEggClose(); });
+})();
 </script>
 
 <%+footer%>
