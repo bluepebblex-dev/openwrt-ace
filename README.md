@@ -13,13 +13,34 @@
 [![arch](https://img.shields.io/badge/arch-aarch64__cortex--a53-6e7781?style=flat-square)](#安装)
 [![last commit](https://img.shields.io/github/last-commit/bluepebblex-dev/openwrt-ace?style=flat-square)](https://github.com/bluepebblex-dev/openwrt-ace/commits/main)
 
-[安装](#安装) · [首次连接](#首次连接两步走) · [界面](#界面) · [视觉](#视觉符号从橙色待命到青绿就绪) · [协议](#支持的协议) · [设计取舍](#设计取舍) · [排障](#排障) · [上游与致谢](#上游与致谢)
+[安装](#安装) · [首次连接](#首次连接两步走) · [界面](#界面) · [全亮彩蛋](#全亮彩蛋一台路由器里的烟花片尾与纪念章) · [视觉](#视觉符号从橙色待命到青绿就绪) · [协议](#支持的协议) · [设计取舍](#设计取舍) · [排障](#排障) · [上游与致谢](#上游与致谢)
 
 </div>
 
 ![ACE 首页：连接状态、ACE 专属内存曲线、一键出国体检与 24h 质量曲线](docs/screenshots/luci-overview-new.png)
 
 > 本项目是 [usque-app](https://github.com/GeorgeXie2333/usque-app) 的 OpenWrt 路由器版，感谢上游作者与贡献者。需要 **Android / Windows / macOS / Linux** 版本请直接去 [上游 Releases](https://github.com/GeorgeXie2333/usque-app/releases) 下载；iOS 见 [usque-ios](https://github.com/huangyebiaoke/usque-ios)。详见[上游与致谢](#上游与致谢)。
+
+## 全亮彩蛋：一台路由器里的烟花、片尾与纪念章
+
+> 别的插件告诉你「已连接」；ACE 点亮整颗地球之后，还给你放了一场烟花。
+
+| 第一层 · 礼物 🎁 | 第二层 · 烟花聚字 | 第三层 · 电影片尾 |
+|---|---|---|
+| ![全亮彩蛋卡](docs/screenshots/atlas-egg.png) | ![烟花粒子聚成字](docs/screenshots/atlas-fireworks.png) | ![电影片尾与制作名单](docs/screenshots/atlas-credits.png) |
+
+**249 个国家全亮，才是正片的开始。**
+
+- **第一层 · 礼物**：249/249 全亮后，地球右上角垂下一枚 🎁。点开是金箔纷飞的彩蛋卡——点亮国家、极地打卡、首亮日期、累计出海次数四格统计，一句随机金句，一个「收下这份礼物」。
+- **第二层 · 烟花**：连点 🎁 三下，整块屏幕化作夜空。菊花、光环、金柳、双色四种烟花轮流炸开，约 2800 个粒子飞上去自己排成字——「恭喜完成 ACE 终身成就 / 地球访客 / 我们的梦想是星辰大海 / 下一站，银河系见 / byebye ~」。纯 Canvas 2D，没有一张图片、一个视频。
+- **第三层 · 片尾**：再进一层，烟花退成背景，制作名单在星空里向上滚，右下角「THE END」缓缓亮起；配乐由 Web Audio 实时合成——D 小调转 D 大调，铜管、定音鼓、钟琴、卷积混响，**一个音频文件都没有**。名单滚到最后，是 105 个字的感言一个字一个字蹦出来，落款 `powered by ACE ♥️ & Polaris ✨`。
+- **留下来的纪念章**：看过礼物的人，首页地球卡右上角会多出一枚珐琅鎏金「ACE 认证全球旅客」徽章——海军蓝缎带、珠边金盘、斜轴地球、环球航线与纸飞机、编号 No. 0249。点开是认证卡：认证日期、编号、点亮国家、极地打卡。认证写进 sqlite（`/etc/ace/atlas/gt.db`），opkg 升级不覆盖，sysupgrade 靠 `/lib/upgrade/keep.d/ace` 保留整目录；库丢了，再打开一次礼物就重建。
+
+| 首页地球卡与徽章 | 认证卡 | 片尾 THE END |
+|---|---|---|
+| ![地球卡右上角的认证徽章](docs/screenshots/atlas-medal.png) | ![全球旅客认证卡](docs/screenshots/atlas-cert.png) | ![片尾 THE END](docs/screenshots/atlas-the-end.png) |
+
+全部跑在 256MB 内存的家用路由器上：地球、国旗、烟花是代码画的，交响乐是代码现场演奏的，整页没有一张图片、一个音频文件、一个第三方库。**别人做功能，我们做纪念品。**
 
 ## 为什么是 ACE
 
@@ -198,6 +219,9 @@ SQLite，自动滚动保留），曲线按「耗时」画四条线——YouTube 
 **链路地球的数据边界** —— 采集只读 `/proc/net/nf_conntrack` 与 dnsmasq 查询日志，全部留在路由器内存盘（`/tmp/ace-atlas`），重启即清、不落闪存。地理落点按 IP 段在浏览器本地推断到城市级，仅作示意，不代表光纤实际走向；开启 DoH / 加密 DNS 或 QUIC 的连接可能拿不到域名，会退回按 IP 显示。
 
 **地球详情 / 点亮护照**（`ACE → 地球详情`）—— 首页地球卡片右上角的「🌍 地球详情 n/249」胶囊进详情页。同一个地球，但视角从"链路"换成"你出过的国"：
+
+![249 国全亮的点亮护照](docs/screenshots/atlas-passport.png)
+
 - **点亮国家**：路由器历史上真实出口过的国家，按真实国界（world-atlas 50m）整块版图填充为暖色发光拼图，中心保留按次数放大的光点与国名；全部点亮即整个陆地亮起。拖动 / 缩放与首页一致。
 - **城市护照**：每国一行——国旗 + 中文名 + ISO 码 + 首亮日期 + 累计出网次数，按次数排序。
 - **徽章阶梯**：5 国「初来乍到」/ 15 国「小有名气」/ 40 国「半个地球」/ 249 国「全球旅行者」，达成即描金。
