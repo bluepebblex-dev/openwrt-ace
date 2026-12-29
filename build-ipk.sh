@@ -81,8 +81,11 @@ cp files/usr/bin/ace-traffic-sample.sh "$STAGE/ace/usr/bin/ace-traffic-sample.sh
 cp files/usr/bin/ace-atlas-collect.sh "$STAGE/ace/usr/bin/ace-atlas-collect.sh"
 # 地球详情页 lifetime 落盘脚本（采集器每 5 分钟调，写 /etc/ace/atlas/lifetime.tsv）
 cp files/usr/bin/ace-atlas-lifetime.sh "$STAGE/ace/usr/bin/ace-atlas-lifetime.sh"
-mkdir -p "$STAGE/ace/usr/share/ace/atlas"
+mkdir -p "$STAGE/ace/usr/share/ace/atlas" "$STAGE/ace/lib/upgrade/keep.d"
 cp files/usr/share/ace/atlas/parse.awk "$STAGE/ace/usr/share/ace/atlas/parse.awk"
+# 用户数据保留：/etc/ace 下（state.json / diag.db / atlas/lifetime.tsv / atlas/gt.db）
+# 不在包内、opkg 升级不碰；sysupgrade 靠 keep.d 整目录保留，固件升级也不丢。
+cp files/lib/upgrade/keep.d/ace "$STAGE/ace/lib/upgrade/keep.d/ace"
 
 # --- luci-app-ace ---
 mkdir -p "$STAGE/luci/usr/lib/lua/luci/controller" "$STAGE/luci/usr/lib/lua/luci/view/ace" \

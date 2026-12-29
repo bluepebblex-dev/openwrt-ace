@@ -375,6 +375,7 @@
 <script type="text/javascript">
 var ACE_DETAIL = '<%=url("admin/services/ace/api/atlas-detail")%>';
 var ACE_STAMP  = '<%=url("admin/services/ace/api/atlas-stamp")%>';
+var ACE_GT     = '<%=url("admin/services/ace/api/atlas-gt")%>';
 var ACE_TOKEN  = '<%=context.authtoken or ""%>';
 var ATL_POLAR_URL = { south: 'https://ats.aq', north: 'https://unis.no' };
 var ATL_BADGE_EM = { starter:'🌱', voyager:'🧭', half:'🌍', globetrotter:'🏆' };
@@ -1449,9 +1450,29 @@ function atdEggConfetti() {
 		for (var j = 0; j < old.length; j++) if (old[j].parentNode) old[j].parentNode.removeChild(old[j]);
 	}, 3600);
 }
+/* 看完彩蛋礼物 → 写入「ACE 认证全球旅客」到路由器 sqlite（首页右上角挂徽章）。
+   幂等：首次认证时间由后端保留；失败（网络/会话过期）允许下次再试。 */
+var gtCertTried = false;
+function gtCertify() {
+	if (gtCertTried) return;
+	gtCertTried = true;
+	var x = new XMLHttpRequest();
+	x.open('POST', ACE_GT, true);
+	x.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+	x.timeout = 6000;
+	x.onreadystatechange = function () {
+		if (x.readyState !== 4) return;
+		if (x.status !== 200) { gtCertTried = false; return; }
+		var d = {};
+		try { d = JSON.parse(x.responseText); } catch (e) {}
+		if (!d || !d.ok) gtCertTried = false;
+	};
+	x.send('token=' + encodeURIComponent(ACE_TOKEN));
+}
 function atdEggOpen() {
 	var box = document.getElementById('atdEgg');
 	if (!box) return;
+	gtCertify();
 	var st = atdEggStats();
 	var pl = (POLAR.south ? 1 : 0) + (POLAR.north ? 1 : 0);
 	document.getElementById('atdEggSub').textContent = st.n + ' / ' + DENOM + ' 国 · 南北极 ' + pl + '/2 已抵达';

@@ -417,9 +417,135 @@
 		transition: opacity .18s ease, transform .18s ease; z-index: 900; max-width: 80vw;
 	}
 	.ace-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+	/* ===== 地球卡右上角：ACE 认证全球旅客徽章（看完彩蛋礼物后出现）=====
+	   珐琅鎏金纪念章：海军蓝缎带从卡片上沿垂下 + 鎏金珠边圆盘 + 深蓝珐琅内盘；
+	   轻微摆动（aceGtSway），点击弹出认证信息卡。显示由 #gtMedalBtn.on 控制。 */
+	.ace-gtmedal {
+		position: absolute; top: 0; right: 12px; z-index: 4;
+		width: 64px; height: 80px; padding: 0; border: 0; background: none; cursor: pointer;
+		display: none; transform-origin: 50% 4px;
+		filter: drop-shadow(0 4px 6px rgba(8,10,20,.38));
+	}
+	.ace-gtmedal.on { display: block; animation: aceGtSway 6.5s ease-in-out infinite alternate; }
+	.ace-gtmedal svg { display: block; width: 100%; height: 100%; transition: filter .18s ease; }
+	.ace-gtmedal.on svg { animation: aceGtIn .55s cubic-bezier(.2,1.3,.4,1) both; }
+	.ace-gtmedal:hover svg, .ace-gtmedal:focus-visible svg { filter: brightness(1.12) saturate(1.08); }
+	.ace-gtmedal:focus-visible { outline: 2px solid #f5a623; outline-offset: 2px; border-radius: 8px; }
+	@keyframes aceGtIn { from { opacity: 0; transform: translateY(-9px) scale(.55); } to { opacity: 1; transform: none; } }
+	@keyframes aceGtSway { from { transform: rotate(-2.6deg); } to { transform: rotate(2.6deg); } }
+
+	/* 认证信息卡（点徽章弹出的居中模态）：深蓝鎏金，明暗主题通用 */
+	.ace-gtmodal { position: fixed; inset: 0; z-index: 1200; display: none; align-items: center; justify-content: center;
+		padding: 20px; background: rgba(8,12,22,.52); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+	.ace-gtmodal.open { display: flex; animation: aceGtFade .2s ease; }
+	.ace-gtcard { position: relative; width: 268px; max-width: 84vw; border-radius: 22px; padding: 20px 20px 15px; text-align: center;
+		color: #f3ecdd; background: radial-gradient(120% 85% at 50% 0%, #21355c 0%, #131f38 46%, #0a1324 100%);
+		border: 1px solid rgba(226,190,116,.62);
+		box-shadow: 0 26px 70px rgba(0,0,0,.55), 0 0 0 5px rgba(245,180,66,.07), inset 0 1px 0 rgba(255,245,220,.14);
+		animation: aceGtPop .34s cubic-bezier(.2,1.25,.4,1) both; }
+	.ace-gtcard .medal { width: 82px; height: 102px; margin: -4px auto 2px; display: block; filter: drop-shadow(0 8px 14px rgba(0,0,0,.45)); }
+	.ace-gtcard .k { font-size: 8.5px; letter-spacing: .17em; white-space: nowrap; color: #e7c584; }
+	.ace-gtcard .t { margin-top: 5px; font-size: 17px; font-weight: 700; letter-spacing: .05em; color: #fff3d8; }
+	.ace-gtcard .sub { margin-top: 3px; font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: 11px; color: rgba(243,236,221,.66); }
+	.ace-gtcard .rule { height: 1px; margin: 12px 0 10px; background: linear-gradient(90deg, rgba(226,190,116,0), rgba(226,190,116,.75) 30%, rgba(226,190,116,.75) 70%, rgba(226,190,116,0)); }
+	.ace-gtcard .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 9px; text-align: left; }
+	.ace-gtcard .meta .cell { padding: 7px 9px 8px; border-radius: 10px; background: rgba(255,255,255,.045); border: 1px solid rgba(226,190,116,.16); }
+	.ace-gtcard .meta b { display: block; font-family: "SF Mono", Menlo, monospace; font-size: 12.5px; font-weight: 650; color: #f5c46a; letter-spacing: .02em; }
+	.ace-gtcard .meta span { display: block; margin-top: 1px; font-size: 10px; opacity: .58; }
+	.ace-gtcard .sign { margin-top: 11px; font-size: 10px; opacity: .52; letter-spacing: .06em; }
+	.ace-gtcard .x { position: absolute; top: 8px; right: 10px; width: 28px; height: 28px; border: 0; background: none; color: rgba(243,236,221,.6); font-size: 15px; line-height: 1; cursor: pointer; font-family: inherit; padding: 0; }
+	.ace-gtcard .x:hover { color: #fff3d8; }
+	@keyframes aceGtFade { from { opacity: 0; } to { opacity: 1; } }
+	@keyframes aceGtPop { from { opacity: 0; transform: translateY(12px) scale(.9); } to { opacity: 1; transform: none; } }
 </style>
 
 <div class="ace-wrap">
+	<!-- ACE 认证全球旅客徽章：珐琅鎏金纪念章（一处定义，地球卡与弹卡复用） -->
+	<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+		<defs>
+			<linearGradient id="agGold" x1="0" y1="0" x2="1" y2="1">
+				<stop offset="0" stop-color="#fff7dc"/><stop offset=".2" stop-color="#f4dc9f"/><stop offset=".46" stop-color="#d2a859"/><stop offset=".68" stop-color="#8f6628"/><stop offset=".84" stop-color="#e6c47c"/><stop offset="1" stop-color="#fff3cf"/>
+			</linearGradient>
+			<linearGradient id="agGoldSoft" x1="0" y1="0" x2="0" y2="1">
+				<stop offset="0" stop-color="#ffeec2"/><stop offset=".5" stop-color="#d9b063"/><stop offset="1" stop-color="#9a7130"/>
+			</linearGradient>
+			<radialGradient id="agNavy" cx=".36" cy=".28" r=".9">
+				<stop offset="0" stop-color="#3f5d99"/><stop offset=".45" stop-color="#223a66"/><stop offset="1" stop-color="#101e3a"/>
+			</radialGradient>
+			<radialGradient id="agGlobe" cx=".34" cy=".26" r=".95">
+				<stop offset="0" stop-color="#4f78b8"/><stop offset=".5" stop-color="#274a7e"/><stop offset="1" stop-color="#132645"/>
+			</radialGradient>
+			<linearGradient id="agSheen" x1="0" y1="0" x2="1" y2="1">
+				<stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset=".34" stop-color="#fff" stop-opacity=".05"/><stop offset=".62" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".12"/>
+			</linearGradient>
+			<radialGradient id="agRibbon" cx=".5" cy="0" r="1">
+				<stop offset="0" stop-color="#2a4272"/><stop offset=".55" stop-color="#14233f"/><stop offset="1" stop-color="#0a1424"/>
+			</radialGradient>
+			<clipPath id="agCpIn"><circle cx="60" cy="84" r="28.5"/></clipPath>
+			<clipPath id="agCpGl"><circle cx="60" cy="82" r="13.2"/></clipPath>
+			<path id="agArcTop" d="M26.2 84 A33.8 33.8 0 0 1 93.8 84"/>
+			<path id="agArcBot" d="M26.2 84 A33.8 33.8 0 0 0 93.8 84"/>
+		</defs>
+		<symbol id="agMedal" viewBox="0 0 120 150">
+			<!-- 挂带（海军蓝缎带 + 金线） -->
+			<path d="M52.5 -2 H67.5 V21 L60 27.8 L52.5 21 Z" fill="url(#agRibbon)"/>
+			<path d="M54 -2 V20.2 L60 25.8 L66 20.2 V-2" fill="none" stroke="#e7c584" stroke-width=".55" opacity=".85"/>
+			<path d="M60 -2 V25" fill="none" stroke="url(#agGold)" stroke-width="1.15" opacity=".95"/>
+			<!-- 挂环 -->
+			<circle cx="60" cy="34.6" r="4.3" fill="none" stroke="url(#agGold)" stroke-width="2.1"/>
+			<circle cx="60" cy="40.2" r="1.7" fill="url(#agGoldSoft)"/>
+			<!-- 外圈珠边金属环 -->
+			<circle cx="60" cy="84" r="44.5" fill="url(#agGold)"/>
+			<circle cx="60" cy="84" r="42.5" fill="none" stroke="#fff3d0" stroke-width="1.5" stroke-dasharray="1.25 4.32" opacity=".92"/>
+			<circle cx="60" cy="84" r="40.7" fill="#182c50"/>
+			<circle cx="60" cy="84" r="40.7" fill="none" stroke="url(#agGoldSoft)" stroke-width=".9"/>
+			<circle cx="60" cy="84" r="39.1" fill="none" stroke="#e7c584" stroke-width=".35" opacity=".55"/>
+			<!-- 外圈铭文 -->
+			<text font-family="Georgia, 'Times New Roman', serif" font-size="5.2" font-weight="700" letter-spacing="1.3" fill="url(#agGold)">
+				<textPath href="#agArcTop" startOffset="50%" text-anchor="middle">ACE CERTIFIED</textPath>
+			</text>
+			<text font-family="Georgia, 'Times New Roman', serif" font-size="4.15" font-weight="700" letter-spacing=".55" fill="#f0d29a">
+				<textPath href="#agArcBot" startOffset="50%" text-anchor="middle">GLOBAL TRAVELLER · 全球旅客 · MMXXVI</textPath>
+			</text>
+			<!-- 内盘：深蓝珐琅 + 放射玑镂纹 -->
+			<circle cx="60" cy="84" r="28.5" fill="url(#agNavy)"/>
+			<g clip-path="url(#agCpIn)" opacity=".55">
+				<g stroke="#e7c584" stroke-width=".28" opacity=".4">
+					<path d="M60 84 L60 52 M60 84 L66.6 52.9 M60 84 L72.8 55.3 M60 84 L78.2 59.3 M60 84 L82.5 64.4 M60 84 L85.7 70.5 M60 84 L87.5 77 M60 84 L87.9 84 M60 84 L87.5 91 M60 84 L85.7 97.5 M60 84 L82.5 103.6 M60 84 L78.2 108.7 M60 84 L72.8 112.7 M60 84 L66.6 115.1 M60 84 L60 116 M60 84 L53.4 115.1 M60 84 L47.2 112.7 M60 84 L41.8 108.7 M60 84 L37.5 103.6 M60 84 L34.3 97.5 M60 84 L32.5 91 M60 84 L32.1 84 M60 84 L32.5 77 M60 84 L34.3 70.5 M60 84 L37.5 64.4 M60 84 L41.8 59.3 M60 84 L47.2 55.3 M60 84 L53.4 52.9"/>
+				</g>
+				<circle cx="60" cy="84" r="24.2" fill="none" stroke="#e7c584" stroke-width=".3" stroke-dasharray="1 2.2" opacity=".45"/>
+				<circle cx="60" cy="84" r="19.8" fill="none" stroke="#e7c584" stroke-width="1" opacity=".2"/>
+			</g>
+			<circle cx="60" cy="84" r="28.5" fill="none" stroke="url(#agGoldSoft)" stroke-width="1"/>
+			<!-- 中央地球（斜轴金线 + 珐琅蓝） -->
+			<circle cx="60" cy="82" r="13.2" fill="url(#agGlobe)"/>
+			<g clip-path="url(#agCpGl)" transform="rotate(-18 60 82)">
+				<ellipse cx="60" cy="82" rx="4.6" ry="13.2" fill="none" stroke="#f4dc9f" stroke-width=".62" opacity=".9"/>
+				<ellipse cx="60" cy="82" rx="9.3" ry="13.2" fill="none" stroke="#f4dc9f" stroke-width=".62" opacity=".82"/>
+				<line x1="46.8" y1="82" x2="73.2" y2="82" stroke="#f4dc9f" stroke-width=".62" opacity=".92"/>
+				<ellipse cx="60" cy="82" rx="13.2" ry="4.3" fill="none" stroke="#f4dc9f" stroke-width=".55" opacity=".72"/>
+				<ellipse cx="60" cy="82" rx="13.2" ry="8.7" fill="none" stroke="#f4dc9f" stroke-width=".55" opacity=".62"/>
+			</g>
+			<circle cx="60" cy="82" r="13.2" fill="none" stroke="url(#agGold)" stroke-width="1.4"/>
+			<!-- 环球航线 + 纸飞机 -->
+			<path d="M48 96 Q57 58 74 67" fill="none" stroke="url(#agGold)" stroke-width="1.05" stroke-dasharray="2.1 1.7" stroke-linecap="round" opacity=".95"/>
+			<g transform="translate(74.6 66.9) rotate(26)">
+				<path d="M 5.2 0 L -3.3 -3.1 L -1.3 0 L -3.3 3.1 Z" fill="url(#agGoldSoft)" stroke="#fff3d0" stroke-width=".35"/>
+			</g>
+			<!-- 两侧四芒星 -->
+			<g fill="url(#agGoldSoft)">
+				<path d="M0 -3.3 L.85 -.85 L3.3 0 L.85 .85 L0 3.3 L-.85 .85 L-3.3 0 L-.85 -.85 Z" transform="translate(37.2 84) scale(.82)"/>
+				<path d="M0 -3.3 L.85 -.85 L3.3 0 L.85 .85 L0 3.3 L-.85 .85 L-3.3 0 L-.85 -.85 Z" transform="translate(82.8 84) scale(.82)"/>
+			</g>
+			<!-- 盘内底部编号 -->
+			<text x="60" y="108.2" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="4.1" font-weight="700" letter-spacing=".6" fill="url(#agGold)">No. 0249</text>
+			<path d="M51.5 110.1 H68.5" stroke="#e7c584" stroke-width=".35" opacity=".55"/>
+			<!-- 左上高光 -->
+			<path d="M36.5 72 A28.5 28.5 0 0 1 58 55.5" fill="none" stroke="url(#agSheen)" stroke-width="2.4" stroke-linecap="round" opacity=".8"/>
+		</symbol>
+	</svg>
+
 	<div class="ace-page">
 		<div class="ace-brand">
 			<img class="ace-logo" src="data:image/png;base64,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" alt="ACE">
@@ -485,6 +611,9 @@
 		</div>
 		<div class="ace-globe" aria-label="链路地球">
 			<canvas id="atlasGlobe"></canvas>
+			<button type="button" class="ace-gtmedal" id="gtMedalBtn" aria-label="ACE 认证全球旅客徽章" title="ACE 认证全球旅客 · 点击查看认证">
+				<svg viewBox="0 0 120 150" aria-hidden="true"><use href="#agMedal"/></svg>
+			</button>
 			<a class="ace-atlas-entry" id="atlasEntry" href="<%=url('admin/services/ace/atlas')%>" title="查看点亮国家 / 城市护照 / 徽章 / 极地打卡">
 				<span class="em">🌍</span><span>地球详情</span><span class="pc" id="atlasEntryPc">—</span>
 			</a>
@@ -613,6 +742,25 @@
 </div>
 
 <div class="ace-toast" id="toast"></div>
+
+<!-- ACE 认证全球旅客 · 认证信息卡（点地球右上角徽章弹出） -->
+<div class="ace-gtmodal" id="gtModal" aria-hidden="true" role="dialog" aria-label="ACE 认证全球旅客">
+	<div class="ace-gtcard" role="document">
+		<button type="button" class="x" id="gtClose" aria-label="关闭">✕</button>
+		<svg class="medal" viewBox="0 0 120 150" aria-hidden="true"><use href="#agMedal"/></svg>
+		<div class="k">ACE CERTIFIED · GLOBAL TRAVELLER</div>
+		<div class="t">ACE 认证全球旅客</div>
+		<div class="sub">Earth Passport · 249 国完整点亮</div>
+		<div class="rule"></div>
+		<div class="meta">
+			<div class="cell"><b id="gtAt">—</b><span>认证日期</span></div>
+			<div class="cell"><b id="gtNo">No. 0249</b><span>徽章编号</span></div>
+			<div class="cell"><b id="gtLit">—</b><span>点亮国家 / 地区</span></div>
+			<div class="cell"><b id="gtPolar">—</b><span>极地打卡</span></div>
+		</div>
+		<div class="sign">签发 · openwrt-ace 地球护照</div>
+	</div>
+</div>
 
 <script type="text/javascript">
 var ACE_STATUS = '<%=url("admin/services/ace/api/status")%>';
@@ -2479,12 +2627,51 @@ const LAND=[[[-67.8,-53.8],[-66.5,-54.5],[-65.1,-54.7],[-65.5,-55.2],[-66.5,-55.
 })();
 
 /* ---------- 地球详情入口胶囊：10s 轮询 detail，显示已点亮进度 ----------
-   轻量：只取 lit/denom/徽章，不拉国家明细；全球旅行家（lit>=denom）达成时描金。 */
+   轻量：只取 lit/denom/徽章，不拉国家明细；全球旅行家（lit>=denom）达成时描金。
+   同时驱动地球右上角的「ACE 认证全球旅客」徽章：d.gt.cert 为真才出现（认证
+   记录来自路由器 sqlite /etc/ace/atlas/gt.db，打开过彩蛋礼物即写入）。 */
 (function () {
 	var entry = document.getElementById("atlasEntry");
 	if (!entry) return;
 	var pc = document.getElementById("atlasEntryPc");
+	var medal = document.getElementById("gtMedalBtn");
+	var modal = document.getElementById("gtModal");
 	var busy = false;
+	var last = null;
+	function pad2(n) { return (n < 10 ? "0" : "") + n; }
+	function fmtDay(ts) {
+		var dt = new Date(ts * 1000);
+		return dt.getFullYear() + "." + pad2(dt.getMonth() + 1) + "." + pad2(dt.getDate());
+	}
+	function fillGt(d) {
+		var gt = (d && d.gt) || {};
+		var polar = (d && d.polar) ? ((d.polar.south ? 1 : 0) + (d.polar.north ? 1 : 0)) : 0;
+		var el;
+		if ((el = document.getElementById("gtAt"))) el.textContent = gt.at ? fmtDay(gt.at) : "—";
+		if ((el = document.getElementById("gtNo"))) el.textContent = "No. " + (gt.no || "0249");
+		if ((el = document.getElementById("gtLit"))) el.textContent = ((d && d.lit != null) ? d.lit : (gt.lit || 0)) + " / " + ((d && d.denom) ? d.denom : 249);
+		if ((el = document.getElementById("gtPolar"))) el.textContent = polar + " / 2";
+	}
+	function openGt() {
+		if (!modal) return;
+		fillGt(last);
+		modal.classList.add("open");
+		modal.setAttribute("aria-hidden", "false");
+	}
+	function closeGt() {
+		if (!modal) return;
+		modal.classList.remove("open");
+		modal.setAttribute("aria-hidden", "true");
+	}
+	if (medal) medal.addEventListener("click", function (e) { e.preventDefault(); openGt(); });
+	if (modal) {
+		modal.addEventListener("click", function (e) { if (e.target === modal) closeGt(); });
+		var xb = document.getElementById("gtClose");
+		if (xb) xb.addEventListener("click", closeGt);
+	}
+	document.addEventListener("keydown", function (e) {
+		if (e.key === "Escape" && modal && modal.classList.contains("open")) closeGt();
+	});
 	function poll() {
 		if (busy || document.hidden) return;
 		busy = true;
@@ -2498,9 +2685,12 @@ const LAND=[[[-67.8,-53.8],[-66.5,-54.5],[-65.1,-54.7],[-65.5,-55.2],[-66.5,-55.
 			var d;
 			try { d = JSON.parse(x.responseText); } catch (e) { return; }
 			if (!d || !d.ok) return;
+			last = d;
 			if (pc) pc.textContent = (d.lit || 0) + "/" + (d.denom || 249);
-			var gt = d.denom > 0 && (d.lit || 0) >= d.denom;
-			entry.classList.toggle("got-gt", !!gt);
+			var full = d.denom > 0 && (d.lit || 0) >= d.denom;
+			entry.classList.toggle("got-gt", !!full);
+			if (medal && d.gt && d.gt.cert && !medal.classList.contains("on")) medal.classList.add("on");
+			if (modal && modal.classList.contains("open")) fillGt(d);
 		};
 		x.send();
 	}

@@ -1,0 +1,3 @@
+# ACE 数据目录：/etc/ace 下是 state.json / diag.db / atlas/lifetime.tsv / atlas/gt.db 等
+# 用户数据（点亮记录、全球旅客认证、流量统计），sysupgrade 固件升级必须保留。
+/etc/ace/

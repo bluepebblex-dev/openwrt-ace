@@ -52,6 +52,7 @@ function index()
 	-- 再挂子节点，平级命名避免 dispatcher 冲突。
 	entry({"admin", "services", "ace", "api", "atlas-detail"}, call("api_atlas_detail")).leaf = true
 	entry({"admin", "services", "ace", "api", "atlas-stamp"}, call("api_atlas_stamp")).leaf = true
+	entry({"admin", "services", "ace", "api", "atlas-gt"}, call("api_atlas_gt")).leaf = true
 end
 
 -- ---------------------------------------------------------------- CSRF
@@ -1447,6 +1448,37 @@ local ATLAS_BADGES = {
 	{ need = 249, key = "globetrotter", name = "全球旅行家" },
 }
 
+-- 全球旅客认证（持久化在 sqlite）：打开过彩蛋礼物即获「ACE 认证全球旅客」。
+-- 库文件 /etc/ace/atlas/gt.db 与 lifetime.tsv 同目录；包内不含 /etc/ace，
+-- opkg 升级/重装都不覆盖，固件 sysupgrade 由 /lib/upgrade/keep.d/ace 保留。
+-- 单行表 id=1：cert_at 首次认证时间永不改写；每次认证只刷新点亮/极地快照。
+-- 库丢了不致命——再开一次彩蛋卡即可重新写入（前端在 atdEggOpen 调 POST）。
+local ATLAS_GT_DB = "/etc/ace/atlas/gt.db"
+local function atlas_gt_sql(sql)
+	return sys.exec("sqlite3 -cmd '.timeout 3000' '" .. ATLAS_GT_DB .. "' \"" .. sql .. "\" 2>/dev/null") or ""
+end
+local function atlas_gt_init()
+	sys.call("mkdir -p /etc/ace/atlas")
+	atlas_gt_sql("CREATE TABLE IF NOT EXISTS gt_cert (id INTEGER PRIMARY KEY CHECK (id = 1), cert_at INTEGER NOT NULL, lit INTEGER NOT NULL DEFAULT 0, denom INTEGER NOT NULL DEFAULT 249, polar_south INTEGER NOT NULL DEFAULT 0, polar_north INTEGER NOT NULL DEFAULT 0, no TEXT NOT NULL DEFAULT '0249')")
+end
+local function atlas_gt_read()
+	local raw = atlas_gt_sql("SELECT cert_at, lit, denom, polar_south, polar_north, no FROM gt_cert WHERE id = 1")
+	raw = raw:gsub("[\r\n]+$", "")
+	local at, lit, denom, south, north, no = raw:match("^(%d+)|(%d+)|(%d+)|(%d+)|(%d+)|([^|]+)$")
+	if not at then
+		return { cert = false }
+	end
+	return {
+		cert = true,
+		at = tonumber(at),
+		lit = tonumber(lit) or 0,
+		denom = tonumber(denom) or ATLAS_DENOM,
+		south = tonumber(south) or 0,
+		north = tonumber(north) or 0,
+		no = no or "0249",
+	}
+end
+
 -- 解析 lifetime.tsv 成 { countries = {cc -> {first=, total=}}, polar = {south=,north=} }。
 -- 容错：文件缺失/行格式不符直接跳过，绝不因一行脏数据让整个详情页 500。
 local function atlas_parse_lifetime()
@@ -1580,6 +1612,8 @@ function api_atlas_detail()
 		heat_today = heat_today,
 		heat_yday = heat_yday,
 		heat_max = math.max(max_t, max_y, 1),
+		-- 全球旅客认证（首页右上角徽章显示依据）；未认证时只有 { cert = false }
+		gt = atlas_gt_read(),
 		at = os.time(),
 	})
 end
@@ -1605,4 +1639,37 @@ function api_atlas_stamp()
 	local lit = (st.polar[pole] ~= nil)
 	http.prepare_content("application/json")
 	http.write_json({ ok = lit and true or false, pole = pole, date = st.polar[pole] or "" })
+end
+
+-- 全球旅客认证：GET 只读查询；POST + CSRF 写入认证（幂等，首次 cert_at 不变）。
+-- 门槛：当下已全亮（lit >= ATLAS_DENOM）才允许认证——没全亮的人看不到彩蛋，
+-- 就算有人手工构造请求也不给认证。
+function api_atlas_gt()
+	if http.getenv("REQUEST_METHOD") ~= "POST" then
+		http.prepare_content("application/json")
+		http.write_json({ ok = true, gt = atlas_gt_read() })
+		return
+	end
+	if not csrf_ok() then
+		return csrf_deny()
+	end
+	local st = atlas_parse_lifetime()
+	local lit = 0
+	for _ in pairs(st.countries) do lit = lit + 1 end
+	if lit < ATLAS_DENOM then
+		http.status(403, "Forbidden")
+		http.prepare_content("application/json")
+		http.write_json({ ok = false, error = "not_certified", lit = lit, denom = ATLAS_DENOM })
+		return
+	end
+	local south = st.polar.south and 1 or 0
+	local north = st.polar.north and 1 or 0
+	local now = os.time()
+	atlas_gt_init()
+	-- INSERT OR IGNORE 保留首次 cert_at / no；UPDATE 只刷新快照字段。
+	atlas_gt_sql("INSERT OR IGNORE INTO gt_cert (id, cert_at, lit, denom, polar_south, polar_north, no) VALUES (1, " .. now .. ", " .. lit .. ", " .. ATLAS_DENOM .. ", " .. south .. ", " .. north .. ", '0249')")
+	atlas_gt_sql("UPDATE gt_cert SET lit = " .. lit .. ", denom = " .. ATLAS_DENOM .. ", polar_south = " .. south .. ", polar_north = " .. north .. " WHERE id = 1")
+	local gt = atlas_gt_read()
+	http.prepare_content("application/json")
+	http.write_json({ ok = gt.cert and true or false, gt = gt })
 end
