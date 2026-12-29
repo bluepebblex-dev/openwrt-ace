@@ -6,7 +6,7 @@
 #
 # 用法：python3 tools/make_atlas_detail.py
 # 产出：files/usr/lib/lua/luci/view/ace/atlas_detail.htm
-import re, os, io, sys
+import re, os, io, sys, json
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OVR = os.path.join(ROOT, "files/usr/lib/lua/luci/view/ace/overview.htm")
@@ -136,6 +136,30 @@ for c in ALL_CC:
     cc_js_lines.append('"%s":[%s,%s,"%s"]' % (c, repr(lon), repr(lat), name))
 cc_js = "{\n\t" + ",\n\t".join(cc_js_lines) + "\n}"
 html = html.replace("%%CCTABLE%%", cc_js)
+
+# 地球攻略清单：files/usr/share/ace/atlas/quests.tsv（cc / group / hook / url），
+# 中文名从 CC 表补齐；同一份文件也是控制器 api_atlas_quest 的白名单。
+QUEST_FILE = os.path.join(ROOT, "files/usr/share/ace/atlas/quests.tsv")
+quests, seen_q = [], set()
+with io.open(QUEST_FILE, encoding="utf-8") as fq:
+    for line in fq:
+        line = line.rstrip("\n")
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) < 4:
+            sys.exit("quests.tsv: bad line: %r" % line)
+        cc, grp, hook, url = parts[0], parts[1], parts[2], parts[3]
+        if cc not in CC or cc == "AQ":
+            sys.exit("quests.tsv: %s not in CC table" % cc)
+        if cc in seen_q:
+            sys.exit("quests.tsv: duplicate %s" % cc)
+        seen_q.add(cc)
+        quests.append({"cc": cc, "group": grp, "name": CC[cc][2], "hook": hook, "url": url})
+print("地球攻略:", len(quests), "国 /", len({q["group"] for q in quests}), "组")
+html = html.replace("%%QUESTS%%", json.dumps(quests, ensure_ascii=False))
+if "%%QUESTS%%" in html:
+    sys.exit("%%QUESTS%% placeholder missing in template")
 
 io.open(OUT, "w", encoding="utf-8").write(html)
 print("written:", OUT, len(html), "bytes")

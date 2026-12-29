@@ -83,6 +83,8 @@ cp files/usr/bin/ace-atlas-collect.sh "$STAGE/ace/usr/bin/ace-atlas-collect.sh"
 cp files/usr/bin/ace-atlas-lifetime.sh "$STAGE/ace/usr/bin/ace-atlas-lifetime.sh"
 mkdir -p "$STAGE/ace/usr/share/ace/atlas" "$STAGE/ace/lib/upgrade/keep.d"
 cp files/usr/share/ace/atlas/parse.awk "$STAGE/ace/usr/share/ace/atlas/parse.awk"
+# 地球攻略白名单 + 文案 + 官网（控制器校验用码，详情页生成器取 名称/hook/url）
+cp files/usr/share/ace/atlas/quests.tsv "$STAGE/ace/usr/share/ace/atlas/quests.tsv"
 # 用户数据保留：/etc/ace 下（state.json / diag.db / atlas/lifetime.tsv / atlas/gt.db）
 # 不在包内、opkg 升级不碰；sysupgrade 靠 keep.d 整目录保留，固件升级也不丢。
 cp files/lib/upgrade/keep.d/ace "$STAGE/ace/lib/upgrade/keep.d/ace"

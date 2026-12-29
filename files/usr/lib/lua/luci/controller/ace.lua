@@ -52,6 +52,7 @@ function index()
 	-- 再挂子节点，平级命名避免 dispatcher 冲突。
 	entry({"admin", "services", "ace", "api", "atlas-detail"}, call("api_atlas_detail")).leaf = true
 	entry({"admin", "services", "ace", "api", "atlas-stamp"}, call("api_atlas_stamp")).leaf = true
+	entry({"admin", "services", "ace", "api", "atlas-quest"}, call("api_atlas_quest")).leaf = true
 	entry({"admin", "services", "ace", "api", "atlas-gt"}, call("api_atlas_gt")).leaf = true
 end
 
@@ -1639,6 +1640,67 @@ function api_atlas_stamp()
 	local lit = (st.polar[pole] ~= nil)
 	http.prepare_content("application/json")
 	http.write_json({ ok = lit and true or false, pole = pole, date = st.polar[pole] or "" })
+end
+
+-- 地球攻略：白名单读 /usr/share/ace/atlas/quests.tsv（与详情页同源）。
+-- 三次确认只是前端的劝阻仪式，不是安全边界；安全边界在这里——cc 必须在白名单里，
+-- 任意伪造请求也只能点亮清单内这 32 国（全量 249 的大头仍要靠真实流量）。
+local ATLAS_QUEST_FILE = "/usr/share/ace/atlas/quests.tsv"
+local function atlas_quest_whitelist()
+	local set = {}
+	local f = io.open(ATLAS_QUEST_FILE, "r")
+	if not f then
+		return set
+	end
+	for line in f:lines() do
+		local cc = line:match("^([A-Z][A-Z])\t")
+		if cc then
+			set[cc] = true
+		end
+	end
+	f:close()
+	return set
+end
+
+-- GET：只读返回白名单国家码（调试/核对用）；POST + CSRF：直点一个国家（写 lifetime）。
+-- 已点亮的国家不重复写（保留真实首亮日期与累计次数）；脚本返回码不可信，重读验证。
+function api_atlas_quest()
+	if http.getenv("REQUEST_METHOD") ~= "POST" then
+		local set = atlas_quest_whitelist()
+		local list = {}
+		for cc in pairs(set) do
+			list[#list + 1] = cc
+		end
+		table.sort(list)
+		http.prepare_content("application/json")
+		http.write_json({ ok = true, quests = list })
+		return
+	end
+	if not csrf_ok() then
+		return csrf_deny()
+	end
+	local cc = string.upper((http.formvalue("cc") or ""):match("^%s*(.-)%s*$") or "")
+	local set = atlas_quest_whitelist()
+	if not set[cc] then
+		http.status(400, "Bad Request")
+		http.prepare_content("application/json")
+		http.write_json({ ok = false, error = "not_in_quest_list" })
+		return
+	end
+	local before = atlas_parse_lifetime()
+	local already = before.countries[cc] ~= nil
+	if not already then
+		sys.call(ATLAS_LIFETIME_BIN .. " stampc " .. cc .. " >/dev/null 2>&1")
+	end
+	local st = atlas_parse_lifetime()
+	local lit = st.countries[cc] ~= nil
+	http.prepare_content("application/json")
+	http.write_json({
+		ok = lit and true or false,
+		cc = cc,
+		already = already,
+		date = (lit and st.countries[cc] and st.countries[cc].first) or "",
+	})
 end
 
 -- 全球旅客认证：GET 只读查询；POST + CSRF 写入认证（幂等，首次 cert_at 不变）。

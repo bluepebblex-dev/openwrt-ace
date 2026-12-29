@@ -72,6 +72,56 @@
 	.atd-pole.done .st { color:#5a8fd0; opacity:1; }
 	.atd-pole.done button { display:none; }
 
+	/* 地球攻略 */
+	.atd-quest { margin-top: 14px; }
+	.atd-quest-h { font-size:13px; font-weight:650; margin-bottom:4px; display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+	.atd-quest-h .sub { font-weight:400; font-size:11px; opacity:.6; }
+	.atd-quest-h .cnt { margin-left:auto; font-size:11px; opacity:.65; font-variant-numeric:tabular-nums; }
+	.atd-qgrp { margin-top:10px; }
+	.atd-qgrp-t { font-size:10.5px; letter-spacing:.14em; opacity:.5; margin:0 2px 6px; }
+	.atd-qgrid { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; }
+	.atd-q { display:flex; align-items:center; gap:8px; text-align:left; padding:8px 9px; border-radius:12px;
+		border:1px solid rgba(127,127,127,.18); background:rgba(127,127,127,.05); color:inherit; cursor:pointer;
+		font:inherit; min-width:0; }
+	.atd-q:hover { background:rgba(127,127,127,.10); }
+	.atd-q .fl { flex:none; width:22px; height:16px; display:flex; align-items:center; justify-content:center; opacity:.85; }
+	.atd-q .fl img { max-width:22px; max-height:16px; width:auto; height:auto; border-radius:2px; display:block; }
+	.atd-q .qq { flex:1; min-width:0; }
+	.atd-q .qq b { display:block; font-size:12.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+	.atd-q .qq small { display:block; font-size:10px; opacity:.55; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+	.atd-q .qs { flex:none; font-size:10.5px; padding:3px 8px; border-radius:999px; border:1px solid rgba(245,166,35,.45);
+		color:#d98d22; background:rgba(245,166,35,.10); white-space:nowrap; }
+	.atd-q.lit { border-color:rgba(245,166,35,.42); background:rgba(245,166,35,.08); }
+	.atd-q.lit .qs { border-color:transparent; background:rgba(245,166,35,.18); color:#c47f15; }
+	.atd-q.lit .fl { opacity:1; }
+	@media (max-width:720px){
+		.atd-qgrid{ grid-template-columns:repeat(2,1fr); }
+		.atd-q{ padding:8px 8px; gap:6px; }
+		.atd-q .fl{ width:18px; }
+		.atd-q .fl img{ max-width:18px; max-height:13px; }
+		.atd-q .qq b{ font-size:11px; letter-spacing:-.01em; }
+		.atd-q .qs{ font-size:9.5px; padding:2px 5px; }
+	}
+
+	/* 攻略三重确认 */
+	.atd-qtm { position:fixed; inset:0; z-index:10010; display:none; align-items:center; justify-content:center; padding:20px;
+		background:rgba(8,10,16,.72); backdrop-filter:blur(5px); }
+	.atd-qtm.open { display:flex; }
+	.atd-qtm-box { width:min(340px,100%); border-radius:20px; padding:22px 20px 18px; text-align:center; color:#f4efe4;
+		background:linear-gradient(180deg,#2a1d14,#160f0a); border:1px solid rgba(245,166,35,.35);
+		box-shadow:0 24px 60px rgba(0,0,0,.5); animation:atdQtIn .18s ease; }
+	@keyframes atdQtIn { from{ transform:scale(.94); opacity:0; } to{ transform:none; opacity:1; } }
+	.atd-qtm-ico { font-size:30px; line-height:1; }
+	.atd-qtm-step { font-size:10px; letter-spacing:.24em; color:#e7b45a; margin:7px 0 8px; font-variant-numeric:tabular-nums; }
+	.atd-qtm-t { font-size:17px; font-weight:700; margin-bottom:8px; }
+	.atd-qtm-b { font-size:12.5px; line-height:1.75; color:#d9cdb9; min-height:44px; }
+	.atd-qtm-b b { color:#f5b942; }
+	.atd-qtm-btns { display:flex; gap:9px; margin-top:16px; }
+	.atd-qtm-btns button { flex:1; padding:10px 0; border-radius:12px; font-size:13px; font-weight:600; cursor:pointer; }
+	.atd-qtm-btns .no { border:1px solid rgba(255,255,255,.2); background:rgba(255,255,255,.06); color:#e8dfd0; }
+	.atd-qtm-btns .yes { border:1px solid rgba(245,166,35,.6); background:linear-gradient(180deg,#f5a623,#d9820f); color:#241405; }
+	.atd-qtm-btns .yes:active { opacity:.85; }
+
 	/* 今日出国 + 热力 */
 	.atd-today .atd-tnum { font-size:24px; font-weight:700; }
 	.atd-today .atd-tnum small { font-size:13px; font-weight:560; opacity:.6; }
@@ -315,7 +365,25 @@
 		</div>
 	</div>
 
+	<div class="atd-card atd-quest">
+		<div class="atd-quest-h">🧭 地球攻略 <span class="sub">点「攻略」直接点亮一个国家 —— 会失去探索的乐趣哦</span><span class="cnt" id="atdQuestCnt"></span></div>
+		<div id="atdQuest"></div>
+	</div>
+
 	<div class="atd-foot">powered by ACE ♥️ &amp; Polaris ✨</div>
+</div>
+
+<div class="atd-qtm" id="atdQtM" role="dialog" aria-modal="true" aria-hidden="true">
+	<div class="atd-qtm-box">
+		<div class="atd-qtm-ico">🧭</div>
+		<div class="atd-qtm-step" id="atdQtStep"></div>
+		<div class="atd-qtm-t" id="atdQtT"></div>
+		<div class="atd-qtm-b" id="atdQtB"></div>
+		<div class="atd-qtm-btns">
+			<button type="button" class="no" id="atdQtNo">再想想</button>
+			<button type="button" class="yes" id="atdQtYes">我确认</button>
+		</div>
+	</div>
 </div>
 
 <div class="atd-egg" id="atdEgg" role="dialog" aria-modal="true" aria-hidden="true">
@@ -379,6 +447,7 @@ var ACE_GT     = '<%=url("admin/services/ace/api/atlas-gt")%>';
 var ACE_TOKEN  = '<%=context.authtoken or ""%>';
 var ATL_POLAR_URL = { south: 'https://ats.aq', north: 'https://unis.no' };
 var ATL_BADGE_EM = { starter:'🌱', voyager:'🧭', half:'🌍', globetrotter:'🏆' };
+var ACE_QUEST  = '<%=url("admin/services/ace/api/atlas-quest")%>';
 
 /* 国旗图：cc -> PNG data URI（tools/make_flags.py 生成，flagcdn w80 内嵌）。
    不用国旗 emoji：🇨🇳 是两个区域指示符，部分安卓默认浏览器没有国旗字形，
@@ -406,6 +475,7 @@ var BADGES = [];
 var REST = [];           /* 未点亮 cc 列表 */
 
 /* 点亮地球：cc 中心点表（[lon,lat,中文名]），aq 单独当南极意象点 */
+var QUESTS = %%QUESTS%%;   /* 地球攻略清单（cc/group/name/hook/url，由 tools/make_atlas_detail.py 注入） */
 var CC = %%CCTABLE%%;
 CC.AQ = [10.0, -75.0, '南极洲'];   /* 极地意象点，不进分母 */
 
@@ -842,6 +912,9 @@ function atdRender() {
 		heat.appendChild(bar);
 	}
 
+	/* 地球攻略（已点亮就显示首亮日期） */
+	atdQuestSync();
+
 	/* 护照 */
 	var pc = document.getElementById('atdPassCnt');
 	pc.textContent = '· ' + lit + ' 国';
@@ -911,6 +984,129 @@ function atdStamp(pole) {
 	x.send('pole=' + pole + '&token=' + encodeURIComponent(ACE_TOKEN));
 	window.open(ATL_POLAR_URL[pole], '_blank');
 }
+/* ===== 地球攻略：三重确认后直接点亮（同一本账，写 lifetime.tsv）===== */
+var QT = { cc: null, step: 0 };
+var QT_STEPS = [
+	{ t: '你确认要直接攻略吗？', b: '这样会<b>失去探索乐趣</b>哦 —— 这一块地球，本该由你自己走过去点亮。' },
+	{ t: '再确认一次', b: '「<b>{name}</b>」会被直接写进护照，首亮日期记成今天；跳过的风景不会补回来。' },
+	{ t: '最后一次确认', b: '确定现在就点亮「<b>{name}</b>」？章一落下就收不回去。' }
+];
+function atdQuestFind(cc) {
+	for (var i = 0; i < QUESTS.length; i++) if (QUESTS[i].cc === cc) return QUESTS[i];
+	return null;
+}
+function atdQuestBuild() {
+	var root = document.getElementById('atdQuest');
+	if (!root || root.getAttribute('data-built')) return;
+	root.setAttribute('data-built', '1');
+	root.innerHTML = '';
+	var groups = [], gi = {}, i, g;
+	for (i = 0; i < QUESTS.length; i++) {
+		var q = QUESTS[i];
+		if (!(q.group in gi)) { gi[q.group] = groups.length; groups.push({ name: q.group, items: [] }); }
+		groups[gi[q.group]].items.push(q);
+	}
+	for (g = 0; g < groups.length; g++) {
+		var wrap = document.createElement('div');
+		wrap.className = 'atd-qgrp';
+		var h = document.createElement('div');
+		h.className = 'atd-qgrp-t';
+		h.textContent = groups[g].name + ' · ' + groups[g].items.length;
+		wrap.appendChild(h);
+		var grid = document.createElement('div');
+		grid.className = 'atd-qgrid';
+		for (i = 0; i < groups[g].items.length; i++) {
+			var it = groups[g].items[i];
+			var b = document.createElement('button');
+			b.type = 'button';
+			b.className = 'atd-q';
+			b.setAttribute('data-cc', it.cc);
+			b.title = it.hook;
+			b.innerHTML = '<span class="fl">' + atdFlag(it.cc) + '</span>'
+				+ '<span class="qq"><b></b><small></small></span>'
+				+ '<span class="qs"></span>';
+			b.querySelector('b').textContent = it.name;
+			b.querySelector('small').textContent = it.hook;
+			b.onclick = (function (q) { return function () { atdQuestTap(q); }; })(it);
+			grid.appendChild(b);
+		}
+		wrap.appendChild(grid);
+		root.appendChild(wrap);
+	}
+}
+function atdQuestSync() {
+	var root = document.getElementById('atdQuest');
+	if (!root) return;
+	atdQuestBuild();
+	var items = root.querySelectorAll('.atd-q');
+	var n = 0;
+	for (var i = 0; i < items.length; i++) {
+		var cc = items[i].getAttribute('data-cc');
+		var lit = !!LIT[cc];
+		if (lit) n++;
+		items[i].className = 'atd-q' + (lit ? ' lit' : '');
+		var qs = items[i].querySelector('.qs');
+		var txt = lit ? (LIT[cc].first ? LIT[cc].first.slice(5) : '已点亮') : '攻略';
+		if (qs && qs.textContent !== txt) qs.textContent = txt;
+	}
+	var cnt = document.getElementById('atdQuestCnt');
+	if (cnt) cnt.textContent = '已点亮 ' + n + ' / ' + QUESTS.length;
+}
+function atdQuestTap(q) {
+	if (LIT[q.cc]) { window.open(q.url, '_blank'); return; }   /* 已点亮 → 回访官网 */
+	QT.cc = q.cc;
+	QT.step = 1;
+	atdQtShow();
+}
+function atdQtShow() {
+	var box = document.getElementById('atdQtM');
+	var q = QT.cc ? atdQuestFind(QT.cc) : null;
+	if (!box || !q) return;
+	var st = QT_STEPS[QT.step - 1];
+	document.getElementById('atdQtStep').textContent = QT.step + ' / ' + QT_STEPS.length;
+	document.getElementById('atdQtT').textContent = st.t;
+	document.getElementById('atdQtB').innerHTML = st.b.replace('{name}', q.name);
+	document.getElementById('atdQtYes').textContent = QT.step >= QT_STEPS.length ? '出发 ✈️' : '我确认';
+	box.classList.add('open');
+	box.setAttribute('aria-hidden', 'false');
+}
+function atdQtClose() {
+	var box = document.getElementById('atdQtM');
+	if (box) { box.classList.remove('open'); box.setAttribute('aria-hidden', 'true'); }
+	QT.cc = null;
+	QT.step = 0;
+}
+function atdQtYes() {
+	if (!QT.cc) return;
+	if (QT.step < QT_STEPS.length) { QT.step++; atdQtShow(); return; }
+	var cc = QT.cc, q = atdQuestFind(cc);
+	atdQtClose();
+	if (!q) return;
+	/* 同步在点击手势里开新窗口，避免被弹窗拦截；随后 POST 写 lifetime */
+	window.open(q.url, '_blank');
+	var x = new XMLHttpRequest();
+	x.open('POST', ACE_QUEST, true);
+	x.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+	x.timeout = 6000;
+	x.onreadystatechange = function () {
+		if (x.readyState !== 4) return;
+		var d = {};
+		try { d = JSON.parse(x.responseText); } catch (e) {}
+		if (d && d.ok) atdPoll();
+	};
+	x.send('cc=' + encodeURIComponent(cc) + '&token=' + encodeURIComponent(ACE_TOKEN));
+}
+(function () {
+	var yes = document.getElementById('atdQtYes'), no = document.getElementById('atdQtNo'), m = document.getElementById('atdQtM');
+	if (yes) yes.onclick = atdQtYes;
+	if (no) no.onclick = atdQtClose;
+	if (m) m.onclick = function (e) { if (e.target === m) atdQtClose(); };
+	document.addEventListener('keydown', function (e) {
+		if ((e.key === 'Escape' || e.keyCode === 27) && m && m.classList.contains('open')) atdQtClose();
+	});
+	atdQuestSync();
+})();
+
 atdPoll();
 setInterval(atdPoll, 5000);
 

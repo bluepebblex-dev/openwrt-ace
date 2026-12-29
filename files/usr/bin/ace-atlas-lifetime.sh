@@ -18,7 +18,11 @@
 #   ace-atlas-lifetime.sh flush            day.tsv → lifetime.tsv（采集器每 5 分钟调）
 #   ace-atlas-lifetime.sh stamp south      极地打卡（LuCI stamp 接口调）
 #   ace-atlas-lifetime.sh stamp north
+#   ace-atlas-lifetime.sh stampc VA        地球攻略直点：把一个国家写进护照
+#                                          （首亮日期=今天、累计=1；已点亮则不重复写。
+#                                           调用方 controller 负责按 quests.tsv 白名单校验 CC）
 #   ace-atlas-lifetime.sh unstamp south    撤销打卡（调试用）
+#   ace-atlas-lifetime.sh unstampc VA      撤销攻略直点（调试用；会连真实流量累计一起清掉）
 #   ace-atlas-lifetime.sh show             打印当前 lifetime.tsv（调试用）
 #
 # 并发：mkdir 锁（OpenWrt base 未必有 flock；mkdir 要么成要么已存在）。
@@ -31,16 +35,19 @@ TODAY=$(date +%Y-%m-%d)
 CMD="${1:-flush}"
 TARGET=""
 case "$CMD" in
-	stamp | unstamp) TARGET="$2" ;;
+	stamp | unstamp | stampc | unstampc) TARGET="$2" ;;
 esac
 case "$CMD" in
-	flush | stamp | unstamp) ;;
+	flush | stamp | unstamp | stampc | unstampc) ;;
 	show) [ -f "$LT" ] && cat "$LT"; exit 0 ;;
-	*) echo "usage: $0 [flush|show|stamp <south|north>|unstamp <south|north>]" >&2; exit 2 ;;
+	*) echo "usage: $0 [flush|show|stamp <south|north>|unstamp <south|north>|stampc <CC>|unstampc <CC>]" >&2; exit 2 ;;
 esac
 case "$TARGET" in
 	south | north) ;;
-	*) [ "$CMD" = "flush" ] || { echo "lifetime: stamp needs south|north" >&2; exit 2; } ;;
+	[A-Z][A-Z])
+		case "$CMD" in stampc | unstampc) ;; *) echo "lifetime: stampc needs a 2-letter CC" >&2; exit 2 ;; esac ;;
+	*)
+		[ "$CMD" = "flush" ] || { echo "lifetime: stamp needs south|north, stampc needs a 2-letter CC" >&2; exit 2; } ;;
 esac
 
 mkdir -p "$DIR" 2>/dev/null || { echo "lifetime: cannot mkdir $DIR" >&2; exit 1; }
@@ -125,6 +132,15 @@ awk -F '\t' -v OFS='\t' -v CMD="$CMD" -v TARGET="$TARGET" -v TODAY="$TODAY" '
 		# 极地打卡
 		if (CMD == "stamp") pol[TARGET] = TODAY
 		if (CMD == "unstamp") delete pol[TARGET]
+		# 地球攻略直点：只补「还没有任何记录」的国家（首亮=今天、累计=1）；
+		# 已点亮的不动（保留真实首亮日期与累计次数）。之后真实流量照常累加。
+		if (CMD == "stampc") {
+			if (!(TARGET in tot) || tot[TARGET] <= 0) {
+				tot[TARGET] = 1
+				if (!(TARGET in first)) first[TARGET] = TODAY
+			}
+		}
+		if (CMD == "unstampc") delete tot[TARGET]
 		# 组装
 		print "# v1"
 		for (c in tot) if (tot[c] > 0) print "country", c, first[c], tot[c]

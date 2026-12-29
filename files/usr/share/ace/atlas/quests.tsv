@@ -1,0 +1,38 @@
+# 地球攻略清单（详情页「地球攻略」栏目数据源 + 服务端白名单）
+# 制表符分隔：cc	group	hook	url
+# 口径：点「攻略」= 用户三次确认后，把该国按「首亮日期今天 / 累计 1 次」写进
+#       /etc/ace/atlas/lifetime.tsv（ace-atlas-lifetime.sh stampc <CC>），
+#       与真实流量点亮共用同一本账。清单刻意只收 32 国（全量 249 的零头），
+#       全亮彩蛋的 249 门槛仍然必须靠真实流量补齐大头。
+VA	迷你国	城中之国，0.44 平方公里	https://www.vatican.va/
+MC	迷你国	地中海边的亿万富翁停车场	https://www.gouv.mc/
+SM	迷你国	欧洲最古老的共和国	https://www.visitsanmarino.com/
+LI	迷你国	夹在瑞士和奥地利之间的邮票国	https://www.liechtenstein.li/
+AD	迷你国	比利牛斯山里的滑雪免税国	https://www.visitandorra.com/
+MT	迷你国	地中海心脏，骑士团的老巢	https://www.visitmalta.com/
+LU	迷你国	一天就能走完的整个国家	https://www.visitluxembourg.com/
+SG	迷你国	赤道上的花园城市	https://www.visitsingapore.com/
+BT	神隐之地	用国民幸福总值代替 GDP	https://bhutan.travel/
+TM	神隐之地	汗血宝马、地毯与白色大理石城	https://turkmenistan.gov.tm/en
+NR	神隐之地	世界最小的岛国，曾被鸟粪覆盖	https://www.nauru.gov.nr/
+KI	神隐之地	全球最早看到日出的地方之一	https://www.kiribati.gov.ki/
+TV	神隐之地	把国名变成了一门域名生意	https://www.timelesstuvalu.com/
+PW	神隐之地	水母湖和七色海	https://www.palau.gov.pw/
+FM	神隐之地	太平洋上散落着 600 多个岛	https://www.fsmgov.org/
+MH	神隐之地	靠航海星图找到路的环礁之国	https://www.visitmarshallislands.com/
+AI	特殊后缀	冷门小岛，.ai 域名让它火了	https://www.gov.ai/
+GG	特殊后缀	.gg，打游戏的人都懂	https://www.visitguernsey.com/
+JE	特殊后缀	.gg 的邻居，海峡群岛最大岛	https://www.gov.je/
+SH	特殊后缀	拿破仑被流放的那座孤岛	https://www.sainthelena.gov.sh/
+IM	特殊后缀	无尾猫与 TT 摩托赛	https://www.gov.im/
+WS	特殊后缀	.ws 被当成 website 的缩写	https://www.samoagovt.ws/
+CK	特殊后缀	.ck，南太平洋上的十五座岛	https://www.cookislands.travel/
+NU	特殊后缀	.nu 域名富了一个岛国	https://www.niueisland.com/
+IS	地球尽头	冰与火之国	https://www.visiticeland.com/
+GL	地球尽头	世界第一大岛，人比冰少	https://visitgreenland.com/
+SJ	地球尽头	北极熊比人多，最北的城镇	https://www.visitsvalbard.com/
+FO	地球尽头	羊比人多的群岛	https://www.visitfaroeislands.com/
+FK	地球尽头	企鹅的领地	https://www.falklands.gov.fk/
+AW	地球尽头	加勒比外的干爽岛，彩色的旗	https://www.aruba.com/
+GI	地球尽头	扼守海峡的巨岩	https://www.visitgibraltar.gi/
+NC	地球尽头	世界最大泻湖，心形红树林	https://www.newcaledonia.travel/
