@@ -46,7 +46,7 @@
 | ![地球卡右上角的 ACE 与 Polaris 星轨双章](docs/screenshots/atlas-polaris-stars.png) | ![Polaris 星等认证卡与玩家反签](docs/screenshots/atlas-polaris-tier-card.png) | ![刮开半露 8 栏](docs/screenshots/atlas-polaris-scratch.png) · ![领航问答](docs/screenshots/atlas-polaris-quiz.png) |
 | ![初版双章留档](docs/screenshots/atlas-dual-medal.png) | ![初版会签卡](docs/screenshots/atlas-polaris-cert.png) | ![认证卡 / 片尾 THE END](docs/screenshots/atlas-cert.png) · ![THE END](docs/screenshots/atlas-the-end.png) |
 
-全部跑在 256MB 内存的家用路由器上：地球、国旗、烟花是代码画的，交响乐是代码现场演奏的，整页没有一张图片、一个音频文件、一个第三方库。**别人做功能，我们做纪念品。**
+按 256MB 内存的家用路由器设计：地球、国旗、烟花是代码画的，交响乐是代码现场演奏的，整页没有一张图片、一个音频文件、一个第三方库。**别人做功能，我们做纪念品。**
 
 ## 双徽章规则
 
