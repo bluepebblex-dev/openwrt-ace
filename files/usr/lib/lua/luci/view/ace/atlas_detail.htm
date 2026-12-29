@@ -133,6 +133,9 @@
 	.atd-fp-locks i { font-style:normal; font-size:10px; letter-spacing:.05em; padding:3px 8px; border-radius:7px;
 		border:1px dashed rgba(127,127,127,.28); color:rgba(127,127,127,.75); background:rgba(127,127,127,.03); }
 	.atd-fp-locks i.more { border-style:solid; border-color:transparent; background:rgba(127,127,127,.10); letter-spacing:0; }
+	.atd-fp-locks i:not(.more) { cursor:pointer; }
+	.atd-fp-locks i:not(.more):hover { border-color:rgba(245,166,35,.55); color:#d98d22; }
+	.atd-quest.hint { box-shadow:0 0 0 2px rgba(245,166,35,.5); }
 	.atd-fp-all { font-size:12px; color:#d98d22; opacity:.95; margin-top:2px; }
 	/* 刮刮卡：卡片默认盖着涂层，点一下弹窗刮开才见 8 栏 */
 	.atd-fp-card.unscr { cursor:pointer; }
@@ -167,11 +170,43 @@
 	.atd-scr-cv { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:crosshair;
 		transition:opacity .3s ease; }
 	.atd-scr-cv.gone { opacity:0; pointer-events:none; }
+	.atd-scr-cv.half { opacity:.24; pointer-events:none; }
 	.atd-scr-hint { font-size:11px; color:#9aa5b8; text-align:center; margin-top:9px; min-height:15px; }
+	.atd-scr-hint.ok { color:#ffd89a; }
 	.atd-scr-btns { display:flex; gap:8px; margin-top:9px; }
 	.atd-scr-btns button { flex:1; padding:9px 0; border-radius:11px; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer;
 		border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.07); color:#e8ecf3; }
 	.atd-scr-btns button:active { background:rgba(255,255,255,.14); }
+	.atd-scr-btns button.take { display:none; flex:1.6; border-color:rgba(198,178,255,.55); background:rgba(150,128,235,.18); color:#e4dcff; }
+	.atd-scr-btns button.take.on { display:block; }
+	/* Polaris 星等条 + 领航问答 */
+	.atd-plbar { display:flex; align-items:center; flex-wrap:wrap; gap:7px 10px; margin:0 0 11px; padding:9px 11px;
+		border-radius:11px; border:1px solid rgba(160,140,255,.26); background:rgba(120,100,210,.08); font-size:11.5px; }
+	.atd-plbar .tier { font-weight:700; color:#d9ceff; }
+	.atd-plbar .stars { color:#ffd89a; font-weight:650; }
+	.atd-plbar .need { opacity:.65; }
+	.atd-plbar button { margin-left:auto; padding:5px 11px; border-radius:999px; font:inherit; font-size:11px; cursor:pointer;
+		border:1px solid rgba(198,178,255,.45); background:rgba(150,128,235,.16); color:#e4dcff; }
+	.atd-plbar button:active { background:rgba(150,128,235,.3); }
+	.atd-quiz { position:fixed; inset:0; z-index:10012; display:none; align-items:center; justify-content:center; padding:16px;
+		background:rgba(8,10,16,.78); backdrop-filter:blur(5px); }
+	.atd-quiz.open { display:flex; }
+	.atd-quiz-box { width:min(420px,100%); max-height:92vh; overflow:auto; border-radius:20px; padding:16px;
+		color:#eef1f6; background:linear-gradient(180deg,#1e1d2c,#12141e); border:1px solid rgba(198,178,255,.32);
+		box-shadow:0 24px 60px rgba(0,0,0,.5); animation:atdQtIn .18s ease; }
+	.atd-quiz-h { display:flex; align-items:center; gap:8px; font-size:15px; font-weight:700; margin-bottom:4px; }
+	.atd-quiz-sub { font-size:11px; color:#a9a3c6; margin-bottom:12px; }
+	.atd-quiz-q { margin-bottom:13px; padding:10px 11px; border-radius:12px; background:rgba(255,255,255,.05); }
+	.atd-quiz-q .qt { font-size:12px; color:#dcd6fa; margin-bottom:7px; }
+	.atd-quiz-q .opts { display:flex; flex-direction:column; gap:5px; }
+	.atd-quiz-q .opt { text-align:left; padding:7px 9px; border-radius:8px; font:inherit; font-size:11.5px; line-height:1.45; cursor:pointer;
+		border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.04); color:#e8ecf3; }
+	.atd-quiz-q .opt.sel { border-color:#c6b2ff; background:rgba(150,128,235,.24); color:#fff; }
+	.atd-quiz-msg { font-size:12px; color:#ffd89a; text-align:center; min-height:18px; margin-bottom:8px; }
+	.atd-quiz-btns { display:flex; gap:8px; }
+	.atd-quiz-btns button { flex:1; padding:9px 0; border-radius:11px; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer;
+		border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.07); color:#e8ecf3; }
+	.atd-quiz-btns button.go { border-color:rgba(198,178,255,.55); background:rgba(150,128,235,.24); color:#e4dcff; }
 	@media (max-width:720px){
 		.atd-fp-grid { grid-template-columns:1fr; }
 		.atd-fp-card:not(.exp) .atd-fp-r.m { display:none; }
@@ -448,6 +483,12 @@
 
 	<div class="atd-card atd-fp">
 		<div class="atd-fp-h">👣 足迹回顾 <span class="sub">只展示已点亮国家 · 点亮越多解锁越多</span><span class="cnt" id="atdFpCnt"></span></div>
+		<div class="atd-plbar" id="atdPlBar">
+			<span class="tier" id="atdPlTier">✦ Polaris 1★ 初见星辉</span>
+			<span class="stars" id="atdPlStars">0 星</span>
+			<span class="need" id="atdPlNeed">刮开足迹、点开资料、看完彩蛋攒星</span>
+			<button type="button" id="atdQuizBtn">✦ 领航问答 +5★</button>
+		</div>
 		<div id="atdFp"><div class="atd-fp-empty">正在读取足迹…</div></div>
 	</div>
 
@@ -478,7 +519,23 @@
 			<canvas class="atd-scr-cv" id="atdScrCv"></canvas>
 		</div>
 		<div class="atd-scr-hint" id="atdScrHint">按住鼠标 / 手指，把涂层刮开 →</div>
-		<div class="atd-scr-btns"><button type="button" id="atdScrX">先不刮了，收起来</button></div>
+		<div class="atd-scr-btns">
+			<button type="button" class="take" id="atdScrTake">收下这颗星 ✦</button>
+			<button type="button" id="atdScrX">先不刮了，收起来</button>
+		</div>
+	</div>
+</div>
+
+<div class="atd-quiz" id="atdQuiz" role="dialog" aria-modal="true" aria-hidden="true">
+	<div class="atd-quiz-box">
+		<div class="atd-quiz-h">✦ Polaris 领航问答</div>
+		<div class="atd-quiz-sub">从 249 国足迹里抽 3 题 · 全对 +5 星（会签前置）</div>
+		<div id="atdQuizQs"></div>
+		<div class="atd-quiz-msg" id="atdQuizMsg"></div>
+		<div class="atd-quiz-btns">
+			<button type="button" id="atdQuizX">先不答</button>
+			<button type="button" class="go" id="atdQuizGo">交卷</button>
+		</div>
 	</div>
 </div>
 
@@ -1565,6 +1622,8 @@ function atdPoll() {
 		   否则地球点/护照名/国旗/未点亮列表全对不上。 */
 		for (var i = 0; i < cs.length; i++) LIT[String(cs[i].cc).toUpperCase()] = { first: cs[i].first, total: cs[i].total };
 		POLAR = d.polar || POLAR;
+		if (d.polaris) PL = d.polaris;
+		atdPlBar();
 		HEAT = d.heat_today || [];
 		HEATMAX = d.heat_max || 1;
 		TODAY_CC = d.today_cc || 0;
@@ -1711,6 +1770,118 @@ function atdQtYes() {
 	atdQuestSync();
 })();
 
+/* ===== Polaris 星等账本：刮开 / 探索 / 彩蛋 / 问答，全部落 SQLite ===== */
+var PL = { cert: false, scr: 0, stars: 0, tier: 1, tier_name: '初见星辉', need: 25, explore: 0, endorse: 0, endorse_open: false };
+var PL_TIER_EM = ['', '✦', '✦✦', '✦✦✦', '✦✦✦✦'];
+function plPost(act, params, cb) {
+	var x = new XMLHttpRequest();
+	x.open('POST', ACE_POLARIS, true);
+	x.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+	x.timeout = 6000;
+	x.onreadystatechange = function () {
+		if (x.readyState !== 4) return;
+		var d = {};
+		try { d = JSON.parse(x.responseText); } catch (e) {}
+		if (x.status === 200 && d && d.polaris) PL = d.polaris;
+		atdPlBar();
+		if (cb) cb(x.status === 200 ? d : null);
+	};
+	var body = 'token=' + encodeURIComponent(ACE_TOKEN) + '&act=' + encodeURIComponent(act);
+	for (var k in (params || {})) body += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(params[k]);
+	x.send(body);
+}
+function atdPlBar() {
+	var tier = document.getElementById('atdPlTier'), stars = document.getElementById('atdPlStars'), need = document.getElementById('atdPlNeed');
+	if (!tier) return;
+	tier.textContent = 'Polaris ' + (PL_TIER_EM[PL.tier] || '✦') + ' ' + (PL.tier_name || '初见星辉');
+	stars.textContent = (PL.stars || 0) + ' 星';
+	if (PL.tier >= 4) need.textContent = '双向会签已解锁 · 可回首页给 AI 打星';
+	else if (PL.need > 0) need.textContent = '再攒 ' + PL.need + ' 星升档 · 已刮 ' + (PL.scr || 0) + ' 国 / 探索 ' + (PL.explore || 0) + ' 条';
+	else need.textContent = '刮开足迹、点开资料、看完彩蛋攒星';
+}
+
+/* 领航问答：服务端从足迹 8 栏动态出题，全对 +5 星 */
+var QUIZ_QS = [], QUIZ_PICKS = {}, QUIZ_RETRY = false;
+function atdQuizClose() {
+	var b = document.getElementById('atdQuiz');
+	if (b) { b.classList.remove('open'); b.setAttribute('aria-hidden', 'true'); }
+}
+function atdQuizOpen() {
+	var b = document.getElementById('atdQuiz');
+	if (!b) return;
+	QUIZ_PICKS = {}; QUIZ_RETRY = false;
+	document.getElementById('atdQuizMsg').textContent = '正在出题…';
+	document.getElementById('atdQuizGo').textContent = '交卷';
+	document.getElementById('atdQuizQs').innerHTML = '';
+	b.classList.add('open'); b.setAttribute('aria-hidden', 'false');
+	plPost('quiz_get', {}, function (d) {
+		if (!d || !d.ok || !d.questions) {
+			document.getElementById('atdQuizMsg').textContent = '出题失败，稍后再试';
+			return;
+		}
+		QUIZ_QS = d.questions;
+		var root = document.getElementById('atdQuizQs');
+		root.innerHTML = '';
+		for (var i = 0; i < QUIZ_QS.length; i++) (function (q, qi) {
+			var box = document.createElement('div');
+			box.className = 'atd-quiz-q';
+			var t = document.createElement('div');
+			t.className = 'qt';
+			t.textContent = '第 ' + (qi + 1) + ' 题 · 哪项属于 ' + (CC[q.cc] ? CC[q.cc][2] : q.cc) + ' 的「' + q.col_name + '」？';
+			box.appendChild(t);
+			var opts = document.createElement('div');
+			opts.className = 'opts';
+			for (var j = 0; j < q.options.length; j++) (function (oi) {
+				var bt = document.createElement('button');
+				bt.type = 'button'; bt.className = 'opt';
+				bt.textContent = q.options[oi];
+				bt.onclick = function () {
+					QUIZ_PICKS[q.qid] = oi;
+					var all = opts.querySelectorAll('.opt');
+					for (var k = 0; k < all.length; k++) all[k].classList.toggle('sel', k === oi);
+				};
+				opts.appendChild(bt);
+			})(j);
+			box.appendChild(opts);
+			root.appendChild(box);
+		})(QUIZ_QS[i], i);
+		document.getElementById('atdQuizMsg').textContent = '3 题全对才给星，慢慢挑';
+	});
+}
+(function () {
+	var qb = document.getElementById('atdQuiz'), go = document.getElementById('atdQuizGo'), xb = document.getElementById('atdQuizX');
+	var btn = document.getElementById('atdQuizBtn');
+	if (btn) btn.onclick = atdQuizOpen;
+	if (xb) xb.onclick = atdQuizClose;
+	if (qb) qb.onclick = function (e) { if (e.target === qb) atdQuizClose(); };
+	if (go) go.onclick = function () {
+		if (QUIZ_RETRY) { atdQuizOpen(); return; }
+		if (Object.keys(QUIZ_PICKS).length < QUIZ_QS.length || !QUIZ_QS.length) {
+			document.getElementById('atdQuizMsg').textContent = '先把 3 题都选完';
+			return;
+		}
+		var qids = [], picks = [];
+		for (var i = 0; i < QUIZ_QS.length; i++) {
+			qids.push(QUIZ_QS[i].qid);
+			picks.push(QUIZ_PICKS[QUIZ_QS[i].qid]);
+		}
+		plPost('quiz_post', { qids: qids.join(','), picks: picks.join(',') }, function (d) {
+			var right = d && d.correct || 0;
+			if (right === 3) {
+				document.getElementById('atdQuizMsg').textContent = '✦ 全对！Polaris +5 星，领航员认可你的足迹';
+				QUIZ_RETRY = true; go.textContent = '再答一轮';
+				setTimeout(atdQuizClose, 1100);
+			} else {
+				document.getElementById('atdQuizMsg').textContent = '答对 ' + right + ' / 3 · 全对才给星，换 3 题再来';
+				QUIZ_RETRY = true; go.textContent = '换 3 题';
+			}
+		});
+	};
+	document.addEventListener('keydown', function (e) {
+		if ((e.key === 'Escape' || e.keyCode === 27) && qb && qb.classList.contains('open')) atdQuizClose();
+	});
+})();
+
 /* ===== 足迹回顾：已点亮国家解锁 8 栏，未点亮只留占位 ===== */
 var FP_COLS = [
 	{ k: '🍜吃', i: 0, m: false, w: false },
@@ -1732,7 +1903,11 @@ function atdFpVal(cc, i, text) {
 	a.target = '_blank';
 	a.rel = 'noopener noreferrer';
 	a.textContent = text;
-	a.title = '点文字查看中文维基资料';
+	a.title = '点文字查看中文维基资料（探索攒星）';
+	a.addEventListener('click', function () {
+		if (PL.cert) plPost('explore', { cc: cc, col: i });
+		if (SCR_G && SCR_G.half && SCR_CC === cc) scrDone();
+	});
 	return a;
 }
 
@@ -1794,6 +1969,13 @@ function atdFpCard(cc) {
 	return d;
 }
 
+function atdLockedTip() {
+	var q = document.querySelector('.atd-quest');
+	if (!q) return;
+	q.scrollIntoView({ behavior: 'smooth', block: 'center' });
+	q.classList.add('hint');
+	setTimeout(function () { q.classList.remove('hint'); }, 1800);
+}
 function atdFpSync() {
 	var root = document.getElementById('atdFp');
 	if (!root) return;
@@ -1832,7 +2014,12 @@ function atdFpSync() {
 			var chip = document.createElement('div');
 			chip.className = 'atd-fp-locks';
 			var show = Math.min(locked, 12);
-			for (i = 0; i < show; i++) { var s = document.createElement('i'); s.textContent = '？？？'; chip.appendChild(s); }
+			for (i = 0; i < show; i++) {
+				var s = document.createElement('i'); s.textContent = '？？？';
+				s.title = '这颗星还没被你点亮 · 点一下去地球攻略';
+				s.onclick = atdLockedTip;
+				chip.appendChild(s);
+			}
 			if (locked > show) { var m = document.createElement('i'); m.className = 'more'; m.textContent = '×' + (locked - show); chip.appendChild(m); }
 			lock.appendChild(t); lock.appendChild(chip);
 		}
@@ -1885,9 +2072,13 @@ function atdScrOpen(cc) {
 	var under = document.getElementById('atdScrUnder');
 	under.innerHTML = '';
 	under.appendChild(atdScrRows(cc));
-	document.getElementById('atdScrHint').textContent = '按住鼠标 / 手指，把涂层刮开 →';
+	var hint = document.getElementById('atdScrHint');
+	hint.textContent = '按住鼠标 / 手指，慢慢刮开星图涂层 →';
+	hint.classList.remove('ok');
+	var take = document.getElementById('atdScrTake');
+	if (take) take.classList.remove('on');
 	var cv = document.getElementById('atdScrCv');
-	if (cv) cv.classList.remove('gone');
+	if (cv) cv.classList.remove('gone', 'half');
 	box.classList.add('open');
 	box.setAttribute('aria-hidden', 'false');
 	setTimeout(scrSetup, 30);
@@ -1896,11 +2087,13 @@ function atdScrOpen(cc) {
 function atdScrClose() {
 	var box = document.getElementById('atdScr');
 	if (box) { box.classList.remove('open'); box.setAttribute('aria-hidden', 'true'); }
+	var take = document.getElementById('atdScrTake');
+	if (take) take.classList.remove('on');
 	SCR_CC = null;
 	if (SCR_G) { SCR_G.done = true; SCR_G = null; }
 }
 
-/* 在 canvas 上画一层银箔涂层：渐变 + 斜纹 + 星点 + 「刮一刮」 */
+/* 按 cc 哈希铺一层国别星图底纹：0 霜纹 / 1 沙纹 / 2 波纹 + 银紫渐变 + 星点 */
 function scrSetup() {
 	var field = document.getElementById('atdScrField'), cv = document.getElementById('atdScrCv');
 	if (!field || !cv || !SCR_CC) return;
@@ -1908,32 +2101,58 @@ function scrSetup() {
 	if (!w || !h) return;
 	var dpr = Math.min(2, window.devicePixelRatio || 1);
 	cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-	cv.classList.remove('gone');
+	cv.classList.remove('gone', 'half');
 	var ctx = cv.getContext('2d');
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 	ctx.globalCompositeOperation = 'source-over';
 	ctx.clearRect(0, 0, w, h);
+	var seed = 0;
+	for (var s = 0; s < SCR_CC.length; s++) seed = (seed * 31 + SCR_CC.charCodeAt(s)) % 997;
+	var kind = seed % 3;
 	var g = ctx.createLinearGradient(0, 0, w, h);
-	g.addColorStop(0, '#c7d0dd'); g.addColorStop(.25, '#f2f5fa'); g.addColorStop(.5, '#b6c0cf'); g.addColorStop(.75, '#eef2f7'); g.addColorStop(1, '#c2cbd8');
+	if (kind === 0) {
+		g.addColorStop(0, '#c7d3e4'); g.addColorStop(.35, '#f0f5ff'); g.addColorStop(.7, '#b7c4d9'); g.addColorStop(1, '#e6eefb');
+	} else if (kind === 1) {
+		g.addColorStop(0, '#d9cfbe'); g.addColorStop(.35, '#f8f2e6'); g.addColorStop(.7, '#c9bba4'); g.addColorStop(1, '#f1e9d9');
+	} else {
+		g.addColorStop(0, '#c9d5de'); g.addColorStop(.35, '#eef7fa'); g.addColorStop(.7, '#b3c6d4'); g.addColorStop(1, '#e4f1f6');
+	}
 	ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-	ctx.strokeStyle = 'rgba(255,255,255,.38)'; ctx.lineWidth = 9;
-	for (var x = -h; x < w + h; x += 28) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + h, h); ctx.stroke(); }
-	ctx.fillStyle = 'rgba(40,52,70,.16)';
+	ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = kind === 1 ? 1.5 : 8;
+	if (kind === 0) {
+		for (var x = -h; x < w + h; x += 26) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + h, h); ctx.stroke(); }
+	} else if (kind === 1) {
+		for (var sy = 12; sy < h; sy += 22) for (var sx = 12; sx < w; sx += 22) {
+			ctx.beginPath(); ctx.arc(sx + (sy % 44 ? 11 : 0), sy, 2, 0, 6.2832); ctx.stroke();
+		}
+	} else {
+		for (var wy = 16; wy < h + 20; wy += 24) {
+			ctx.beginPath();
+			for (var wx = 0; wx <= w; wx += 8) {
+				var yy = wy + Math.sin((wx + seed) / 24) * 5;
+				if (wx === 0) ctx.moveTo(wx, yy); else ctx.lineTo(wx, yy);
+			}
+			ctx.stroke();
+		}
+	}
+	ctx.fillStyle = 'rgba(96,78,160,.22)';
 	for (var i = 0; i < 70; i++) {
-		var r1 = ((i * 9301 + 49297) % 233280) / 233280, r2 = ((i * 49297 + 12345) % 233280) / 233280;
-		ctx.beginPath(); ctx.arc(r1 * w, r2 * h, 1.2, 0, 6.2832); ctx.fill();
+		var r1 = ((i * 9301 + seed * 97 + 49297) % 233280) / 233280;
+		var r2 = ((i * 49297 + seed * 31 + 12345) % 233280) / 233280;
+		ctx.beginPath(); ctx.arc(r1 * w, r2 * h, (i % 7 === 0) ? 1.9 : 1.1, 0, 6.2832); ctx.fill();
 	}
 	ctx.textAlign = 'center';
-	ctx.fillStyle = 'rgba(31,42,58,.88)';
+	ctx.fillStyle = 'rgba(38,30,66,.9)';
 	ctx.font = '700 17px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
-	ctx.fillText('刮一刮', w / 2, h / 2 + 8);
-	ctx.fillStyle = 'rgba(31,42,58,.58)';
+	ctx.fillText('刮一刮 · +1 星', w / 2, h / 2 + 8);
+	ctx.fillStyle = 'rgba(56,44,96,.62)';
 	ctx.font = '11px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
-	ctx.fillText('ACE 足迹涂层 · 刮开才见真容', w / 2, h / 2 + 28);
+	ctx.fillText('Polaris 星图涂层 · 刮开再读 8 栏', w / 2, h / 2 + 28);
 	ctx.font = '22px sans-serif';
-	ctx.fillText('🪙', w / 2, h / 2 - 26);
+	ctx.fillText('✦', w / 2, h / 2 - 26);
 	var cols = 26, rows = Math.max(6, Math.round(cols * h / w));
-	SCR_G = { cv: cv, ctx: ctx, w: w, h: h, cols: cols, rows: rows, hit: [], n: 0, drawing: false, last: null, done: false };
+	SCR_G = { cv: cv, ctx: ctx, w: w, h: h, cols: cols, rows: rows, hit: [], n: 0,
+		drawing: false, last: null, done: false, half: false, t0: Date.now(), threshold: .42, sparks: 0 };
 }
 
 /* 粗网格计进度：划过的线段附近格子标 1，42% 就整张揭开（不逐像素读回，省性能） */
@@ -1956,7 +2175,7 @@ function scrMark(ax, ay, bx, by, r) {
 }
 
 function scrStroke(x, y) {
-	var G = SCR_G; if (!G || G.done) return;
+	var G = SCR_G; if (!G || G.done || G.half) return;
 	var ctx = G.ctx, R = 24;
 	ctx.globalCompositeOperation = 'destination-out';
 	ctx.lineWidth = R * 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -1970,31 +2189,56 @@ function scrStroke(x, y) {
 		ctx.beginPath(); ctx.arc(x, y, R, 0, 6.2832); ctx.fill();
 	}
 	G.last = { x: x, y: y };
+	/* 笔刷边缘落一点星屑 */
+	if ((G.sparks++ % 6) === 0) {
+		ctx.globalCompositeOperation = 'source-over';
+		ctx.fillStyle = 'rgba(198,178,255,.75)';
+		ctx.beginPath(); ctx.arc(x + (Math.random() - .5) * R * 1.6, y + (Math.random() - .5) * R * 1.6, 1.4, 0, 6.2832); ctx.fill();
+	}
 	scrMark(ax, ay, x, y, R);
 	var pct = G.n / (G.cols * G.rows);
-	if (pct >= .42) scrDone();
-	else if (pct >= .12) document.getElementById('atdScrHint').textContent = '继续刮… 已经刮开 ' + Math.round(pct * 100) + '%';
+	if (Date.now() - G.t0 < 600 && G.threshold === .42) {
+		G.threshold = .68;
+		document.getElementById('atdScrHint').textContent = '慢一点，看看这国有什么 · 多刮一会儿才开';
+	}
+	if (pct >= G.threshold) scrHalfOpen();
+	else if (pct >= .08) document.getElementById('atdScrHint').textContent =
+		'继续刮… 已刮开 ' + Math.round(pct * 100) + '% / 需 ' + Math.round(G.threshold * 100) + '%';
+}
+
+/* 两段式：先半开露出 8 栏，读完或点开一条资料才收星 */
+function scrHalfOpen() {
+	var G = SCR_G; if (!G || G.done || G.half) return;
+	G.half = true;
+	G.cv.classList.add('half');
+	var hint = document.getElementById('atdScrHint');
+	hint.textContent = '✦ 露出 8 栏了 · 点开任意一条维基资料，或按「收下这颗星」';
+	hint.classList.add('ok');
+	var take = document.getElementById('atdScrTake');
+	if (take) take.classList.add('on');
 }
 
 function scrDone() {
-	var G = SCR_G; if (!G || G.done) return;
+	var G = SCR_G; if (!G || G.done || !G.half) return;
 	G.done = true;
 	G.cv.classList.add('gone');
-	document.getElementById('atdScrHint').textContent = '✨ 刮开了！这国的足迹归你了';
+	document.getElementById('atdScrHint').textContent = '✦ 收下 1 星，这国足迹归你了';
 	var cc = SCR_CC;
 	setTimeout(function () {
 		atdScrClose();
 		if (!cc) return;
-		SCR[cc] = 1; scrSave();
-		polarisCertify(Object.keys(SCR).length);
+		if (!SCR[cc]) { SCR[cc] = 1; scrSave(); }
+		plPost('scr', { scr: Object.keys(SCR).length, cc: cc });
 		var old = document.querySelector('.atd-fp-card[data-cc="' + cc + '"]');
 		if (old && old.parentNode) old.parentNode.replaceChild(atdFpCard(cc), old);
-	}, 380);
+	}, 320);
 }
 
 (function () {
 	var box = document.getElementById('atdScr'), cv = document.getElementById('atdScrCv'), xb = document.getElementById('atdScrX');
 	if (!box || !cv) return;
+	var take = document.getElementById('atdScrTake');
+	if (take) take.onclick = scrDone;
 	function pt(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 	cv.addEventListener('pointerdown', function (e) {
 		if (!SCR_G || SCR_G.done) return;
@@ -2074,27 +2318,13 @@ function gtCertify() {
 		var d = {};
 		try { d = JSON.parse(x.responseText); } catch (e) {}
 		if (!d || !d.ok) gtCertTried = false;
-		else polarisCertify(0);
+		else { plPost('egg'); plPost('scr', { scr: Object.keys(SCR).length }); }
 	};
 	x.send('token=' + encodeURIComponent(ACE_TOKEN));
 }
-/* ACE 已认证的前提下，打开彩蛋礼物或刮开足迹时由 Polaris 会签（幂等，失败可重试）。 */
-var plCertTried = false;
+/* 兼容旧调用：Polaris 会签星等统一走 plPost（幂等，失败可重试）。 */
 function polarisCertify(scr) {
-	if (plCertTried) return;
-	plCertTried = true;
-	var x = new XMLHttpRequest();
-	x.open('POST', ACE_POLARIS, true);
-	x.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-	x.timeout = 6000;
-	x.onreadystatechange = function () {
-		if (x.readyState !== 4) return;
-		if (x.status !== 200) { plCertTried = false; return; }
-		var d = {};
-		try { d = JSON.parse(x.responseText); } catch (e) {}
-		if (!d || !d.ok) plCertTried = false;
-	};
-	x.send('token=' + encodeURIComponent(ACE_TOKEN) + '&scr=' + encodeURIComponent(scr || 0));
+	plPost('scr', { scr: scr || Object.keys(SCR).length });
 }
 function atdEggOpen() {
 	var box = document.getElementById('atdEgg');

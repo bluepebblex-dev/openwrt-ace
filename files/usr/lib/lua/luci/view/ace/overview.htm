@@ -447,9 +447,24 @@
 	.ace-plmedal.on svg { animation: acePlIn .6s cubic-bezier(.2,1.3,.4,1) both; }
 	.ace-plmedal:hover svg, .ace-plmedal:focus-visible svg { filter: brightness(1.14) saturate(1.1); }
 	.ace-plmedal:focus-visible { outline: 2px solid #c8b8ff; outline-offset: 2px; border-radius: 8px; }
+	.ace-plmedal .orb { opacity: 0; transition: opacity .4s ease; transform-origin: 60px 84px; }
+	.ace-plmedal .pl-stars { position: absolute; left: 50%; bottom: -1px; transform: translateX(-50%); display: none;
+		padding: 1px 6px; border-radius: 999px; font-size: 9px; font-weight: 650; white-space: nowrap;
+		color: #efe8ff; background: rgba(48,38,92,.92); border: 1px solid rgba(200,184,255,.5); }
+	.ace-plmedal.t2 .orb1, .ace-plmedal.t3 .orb1 { opacity: .72; animation: aceOrbit 26s linear infinite; }
+	.ace-plmedal.t3 .orb2, .ace-plmedal.t4 .orb2 { opacity: .85; animation: aceOrbit 19s linear infinite reverse; }
+	.ace-plmedal.t4 .orb1, .ace-plmedal.t4 .orb3 { opacity: .95; animation: aceOrbit 14s linear infinite; }
+	.ace-plmedal.t2 .pl-stars, .ace-plmedal.t3 .pl-stars, .ace-plmedal.t4 .pl-stars { display: block; }
+	@keyframes aceOrbit { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 	@keyframes acePlIn { from { opacity: 0; transform: translateY(-9px) scale(.5) rotate(-14deg); } to { opacity: 1; transform: none; } }
 	@keyframes acePlSway { from { transform: rotate(2.8deg); } to { transform: rotate(-2.8deg); } }
 	.ace-globe.dual-cert { box-shadow: inset 0 0 0 1px rgba(226,190,116,.28), 0 0 22px rgba(160,140,255,.14); }
+	.ace-globe.pl-strong { box-shadow: inset 0 0 0 1px rgba(226,190,116,.34), 0 0 34px rgba(178,150,255,.34); }
+	.ace-plcard .rate { margin-top: 10px; font-size: 10.5px; color: #d8cfff; display: none; align-items: center; justify-content: center; }
+	.ace-plcard .rate.on { display: flex; }
+	.ace-plcard .rate button { margin: 0 1px; padding: 2px 3px; border: 0; background: none; cursor: pointer;
+		font-size: 15px; line-height: 1; color: #b9a9f2; }
+	.ace-plcard .rate button:hover { color: #ffd89a; }
 	.ace-gtcard .alt { display:inline-block; margin-top:9px; font-size:10px; letter-spacing:.04em;
 		color:#f0d29a; text-decoration:none; border-bottom:1px dotted rgba(240,210,154,.55); cursor:pointer; }
 
@@ -713,7 +728,15 @@
 		<div class="ace-globe" aria-label="链路地球">
 			<canvas id="atlasGlobe"></canvas>
 			<button type="button" class="ace-plmedal" id="plMedalBtn" aria-label="Polaris 星图领航员会签徽章" title="Polaris 会签 · 点击查看认证">
-				<svg viewBox="0 0 120 150" aria-hidden="true"><use href="#plMedal"/></svg>
+				<svg viewBox="0 0 120 150" aria-hidden="true">
+					<use href="#plMedal"/>
+					<g fill="none" stroke="#e4dcff" stroke-linecap="round">
+						<circle class="orb orb1" cx="60" cy="84" r="48.5" stroke-width=".8" stroke-dasharray="2.4 5.6"/>
+						<circle class="orb orb2" cx="60" cy="84" r="52" stroke-width=".7" stroke-dasharray="8 14"/>
+						<circle class="orb orb3" cx="60" cy="84" r="55.5" stroke-width=".6" stroke-dasharray="1.2 3.4"/>
+					</g>
+				</svg>
+				<span class="pl-stars" id="plMedalStars">✦0</span>
 			</button>
 			<button type="button" class="ace-gtmedal" id="gtMedalBtn" aria-label="ACE 认证全球旅客徽章" title="ACE 认证全球旅客 · 点击查看认证">
 				<svg viewBox="0 0 120 150" aria-hidden="true"><use href="#agMedal"/></svg>
@@ -874,13 +897,20 @@
 		<svg class="medal" viewBox="0 0 120 150" aria-hidden="true"><use href="#plMedal"/></svg>
 		<div class="k">POLARIS CERTIFIED · STAR NAVIGATOR</div>
 		<div class="t">Polaris 星图领航员</div>
-		<div class="sub">Co-signed · 与 ACE 地球护照双签认证</div>
+		<div class="sub" id="plTierLine">Co-signed · 与 ACE 地球护照双签认证</div>
 		<div class="rule"></div>
 		<div class="meta">
 			<div class="cell"><b id="plAt">—</b><span>会签日期</span></div>
-			<div class="cell"><b id="plNo">No. 0001</b><span>徽章编号</span></div>
-			<div class="cell"><b id="plLit">—</b><span>共同点亮国家</span></div>
+			<div class="cell"><b id="plTier">1★ 初见星辉</b><span>领航星等</span></div>
+			<div class="cell"><b id="plStars">0 星</b><span>累计星辉</span></div>
 			<div class="cell"><b id="plScr">—</b><span>已刮开足迹</span></div>
+			<div class="cell"><b id="plExplore">0 条</b><span>维基探索</span></div>
+			<div class="cell"><b id="plEndorse">未解锁</b><span>玩家反签</span></div>
+		</div>
+		<div class="rate" id="plRate">给 Polaris 领航打分：
+			<button type="button" data-s="1">★</button><button type="button" data-s="2">★</button>
+			<button type="button" data-s="3">★</button><button type="button" data-s="4">★</button>
+			<button type="button" data-s="5">★</button>
 		</div>
 		<div class="sign">powered by ACE ♥️ &amp; Polaris ✨</div>
 		<a class="alt" id="plToGt" href="#">✦ 查看 ACE 认证全球旅客 →</a>
@@ -900,6 +930,7 @@ var ACE_TRAFFIC = '<%=url("admin/services/ace/api/traffic")%>';
 var ACE_HEALTH = '<%=url("admin/services/ace/api/health")%>';
 var ACE_ATLAS = '<%=url("admin/services/ace/api/atlas")%>';
 var ACE_DETAIL = '<%=url("admin/services/ace/api/atlas-detail")%>';
+var ACE_POLARIS = '<%=url("admin/services/ace/api/atlas-polaris")%>';
 var ACE_TOKEN = '<%=context.authtoken or ""%>';
 var aceBusy = false;
 var aceLast = null;   /* 上一次 status（流量速率用总量差算） */
@@ -2782,13 +2813,44 @@ const LAND=[[[-67.8,-53.8],[-66.5,-54.5],[-65.1,-54.7],[-65.5,-55.2],[-66.5,-55.
 		var toPl = document.getElementById("gtToPl");
 		if (toPl) toPl.style.display = (d && d.polaris && d.polaris.cert) ? "inline-block" : "none";
 	}
+	var PL_TIER_NAMES = ["", "初见星辉", "星图领航", "深空共航", "双向会签"];
+	function plTierNum(pl) {
+		if (pl && pl.tier) return pl.tier;
+		var s = pl && pl.stars ? pl.stars : (pl && pl.scr ? pl.scr : 0);
+		return s >= 249 ? 4 : (s >= 100 ? 3 : (s >= 25 ? 2 : 1));
+	}
 	function fillPl(d) {
 		var pl = (d && d.polaris) || {};
-		var el;
+		var t = plTierNum(pl), denom = (d && d.denom) ? d.denom : 249, el;
 		if ((el = document.getElementById("plAt"))) el.textContent = pl.at ? fmtDay(pl.at) : "—";
-		if ((el = document.getElementById("plNo"))) el.textContent = "No. " + (pl.no || "0001");
-		if ((el = document.getElementById("plLit"))) el.textContent = ((d && d.lit != null) ? d.lit : (pl.lit || 0)) + " / " + ((d && d.denom) ? d.denom : 249);
-		if ((el = document.getElementById("plScr"))) el.textContent = (pl.scr || 0) + " / " + ((d && d.denom) ? d.denom : 249);
+		if ((el = document.getElementById("plTier"))) el.textContent = t + "★ " + (pl.tier_name || PL_TIER_NAMES[t] || "初见星辉");
+		if ((el = document.getElementById("plStars"))) el.textContent = (pl.stars != null ? pl.stars : (pl.scr || 0)) + " 星";
+		if ((el = document.getElementById("plScr"))) el.textContent = (pl.scr || 0) + " / " + denom;
+		if ((el = document.getElementById("plExplore"))) el.textContent = (pl.explore || 0) + " 条";
+		if ((el = document.getElementById("plEndorse"))) {
+			var stars = "";
+			for (var i = 0; i < (pl.endorse || 0); i++) stars += "★";
+			el.textContent = pl.endorse_open ? (stars || "待打分") : "249 星解锁";
+		}
+		if ((el = document.getElementById("plTierLine"))) el.textContent = t >= 4
+			? "双签认证 · 玩家与 Polaris 互相加冕"
+			: "Co-signed · 再攒 " + (pl.need || 0) + " 星升档";
+		if ((el = document.getElementById("plRate"))) el.classList.toggle("on", !!pl.endorse_open);
+	}
+	var plRate = document.getElementById("plRate");
+	if (plRate) {
+		var rateBtns = plRate.querySelectorAll("button");
+		for (var ri = 0; ri < rateBtns.length; ri++) rateBtns[ri].addEventListener("click", function () {
+			var star = Number(this.getAttribute("data-s"));
+			var x = new XMLHttpRequest();
+			x.open("POST", ACE_POLARIS, true);
+			x.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+			x.timeout = 5000;
+			x.onreadystatechange = function () {
+				if (x.readyState === 4 && x.status === 200 && last && last.polaris) fillPl(last);
+			};
+			x.send("token=" + encodeURIComponent(ACE_TOKEN) + "&act=endorse&star=" + star);
+		});
 	}
 	function closeAll() {
 		if (modal) { modal.classList.remove("open"); modal.setAttribute("aria-hidden", "true"); }
@@ -2833,8 +2895,20 @@ const LAND=[[[-67.8,-53.8],[-66.5,-54.5],[-65.1,-54.7],[-65.5,-55.2],[-66.5,-55.
 			entry.classList.toggle("got-gt", !!full);
 			var hasGt = !!(d.gt && d.gt.cert), hasPl = !!(d.polaris && d.polaris.cert);
 			if (medal && hasGt && !medal.classList.contains("on")) medal.classList.add("on");
-			if (plMedal && hasPl && !plMedal.classList.contains("on")) plMedal.classList.add("on");
-			if (globe) globe.classList.toggle("dual-cert", hasGt && hasPl);
+			if (plMedal && hasPl) {
+				plMedal.classList.add("on");
+				var pt = plTierNum(d.polaris);
+				plMedal.classList.remove("t1", "t2", "t3", "t4");
+				plMedal.classList.add("t" + pt);
+				plMedal.setAttribute("title", "Polaris " + pt + "★ " + ((d.polaris && d.polaris.tier_name) || "") +
+					" · " + ((d.polaris && d.polaris.stars) || 0) + " 星");
+			}
+			var plStars = document.getElementById("plMedalStars");
+			if (plStars) plStars.textContent = "✦" + ((d.polaris && d.polaris.stars) || 0);
+			if (globe) {
+				globe.classList.toggle("dual-cert", hasGt && hasPl);
+				globe.classList.toggle("pl-strong", hasPl && plTierNum(d.polaris) >= 3);
+			}
 			if (modal && modal.classList.contains("open")) fillGt(d);
 			if (plModal && plModal.classList.contains("open")) fillPl(d);
 		};

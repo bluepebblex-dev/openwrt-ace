@@ -1456,23 +1456,56 @@ local ATLAS_BADGES = {
 -- 单行表 id=1：cert_at 首次认证时间永不改写；每次认证只刷新点亮/极地快照。
 -- 库丢了不致命——再开一次彩蛋卡即可重新写入（前端在 atdEggOpen 调 POST）。
 local ATLAS_GT_DB = "/etc/ace/atlas/gt.db"
+local ATLAS_FOOTPRINTS = "/usr/share/ace/atlas/footprints.tsv"
 local function atlas_gt_sql(sql)
 	return sys.exec("sqlite3 -cmd '.timeout 3000' '" .. ATLAS_GT_DB .. "' \"" .. sql .. "\" 2>/dev/null") or ""
+end
+local function atlas_q(s)
+	return (tostring(s or ""):gsub("'", "''"))
+end
+local function atlas_gt_scalar(sql)
+	return (atlas_gt_sql(sql):match("[^\r\n]+") or "")
 end
 local function atlas_gt_init()
 	sys.call("mkdir -p /etc/ace/atlas")
 	atlas_gt_sql("CREATE TABLE IF NOT EXISTS gt_cert (id INTEGER PRIMARY KEY CHECK (id = 1), cert_at INTEGER NOT NULL, lit INTEGER NOT NULL DEFAULT 0, denom INTEGER NOT NULL DEFAULT 249, polar_south INTEGER NOT NULL DEFAULT 0, polar_north INTEGER NOT NULL DEFAULT 0, no TEXT NOT NULL DEFAULT '0249')")
 	-- Polaris 会签认证：与 ACE 认证同库、同生命周期，升级保留
 	atlas_gt_sql("CREATE TABLE IF NOT EXISTS polaris_cert (id INTEGER PRIMARY KEY CHECK (id = 1), cert_at INTEGER NOT NULL, scr INTEGER NOT NULL DEFAULT 0, no TEXT NOT NULL DEFAULT '0001')")
+	-- 旧库平滑升级：只补列，不动 cert_at / scr / no
+	local cols = atlas_gt_sql("PRAGMA table_info(polaris_cert)")
+	if not cols:find("|egg|", 1, true) then atlas_gt_sql("ALTER TABLE polaris_cert ADD COLUMN egg INTEGER NOT NULL DEFAULT 0") end
+	if not cols:find("|quiz|", 1, true) then atlas_gt_sql("ALTER TABLE polaris_cert ADD COLUMN quiz INTEGER NOT NULL DEFAULT 0") end
+	if not cols:find("|endorse|", 1, true) then atlas_gt_sql("ALTER TABLE polaris_cert ADD COLUMN endorse INTEGER NOT NULL DEFAULT 0") end
+	-- 探索去重账（cc+栏位只记一次）与服务端出题账
+	atlas_gt_sql("CREATE TABLE IF NOT EXISTS polaris_explore (cc TEXT NOT NULL, col INTEGER NOT NULL, day TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (cc, col))")
+	atlas_gt_sql("CREATE TABLE IF NOT EXISTS polaris_quiz (qid INTEGER PRIMARY KEY AUTOINCREMENT, cc TEXT NOT NULL, col INTEGER NOT NULL, ai INTEGER NOT NULL, o0 TEXT NOT NULL, o1 TEXT NOT NULL, o2 TEXT NOT NULL, o3 TEXT NOT NULL, passed INTEGER NOT NULL DEFAULT 0, ts INTEGER NOT NULL)")
+end
+local function atlas_polaris_tier(stars)
+	if stars >= 249 then return 4, "双向会签" end
+	if stars >= 100 then return 3, "深空共航" end
+	if stars >= 25 then return 2, "星图领航" end
+	return 1, "初见星辉"
 end
 local function atlas_polaris_read()
-	local raw = atlas_gt_sql("SELECT cert_at, scr, no FROM polaris_cert WHERE id = 1")
+	local raw = atlas_gt_sql("SELECT cert_at, scr, no, egg, quiz, endorse FROM polaris_cert WHERE id = 1")
 	raw = raw:gsub("[\r\n]+$", "")
-	local at, scr, no = raw:match("^(%d+)|(%d+)|([^|]+)$")
+	local at, scr, no, egg, quiz, endorse = raw:match("^(%d+)|(%d+)|([^|]+)|(%d+)|(%d+)|(%d+)$")
 	if not at then
 		return { cert = false }
 	end
-	return { cert = true, at = tonumber(at), scr = tonumber(scr) or 0, no = no or "0001" }
+	local explore = tonumber(atlas_gt_scalar("SELECT COUNT(*) FROM polaris_explore")) or 0
+	local stars = (tonumber(scr) or 0) + math.floor(explore / 8) + (tonumber(egg) or 0) * 3 + (tonumber(quiz) or 0) * 5
+	local tier, name = atlas_polaris_tier(stars)
+	local need = 0
+	if tier == 1 then need = 25 - stars
+	elseif tier == 2 then need = 100 - stars
+	elseif tier == 3 then need = 249 - stars end
+	return {
+		cert = true, at = tonumber(at), scr = tonumber(scr) or 0, no = no or "0001",
+		egg = (tonumber(egg) or 0), quiz = (tonumber(quiz) or 0), endorse = tonumber(endorse) or 0,
+		explore = explore, stars = stars, tier = tier, tier_name = name,
+		need = need, endorse_open = stars >= 249
+	}
 end
 local function atlas_gt_read()
 	local raw = atlas_gt_sql("SELECT cert_at, lit, denom, polar_south, polar_north, no FROM gt_cert WHERE id = 1")
@@ -1749,8 +1782,62 @@ function api_atlas_gt()
 	http.write_json({ ok = gt.cert and true or false, gt = gt })
 end
 
+-- Polaris 领航问答：从真实足迹 8 栏动态出 3 道四选一，服务端保存正确项下标，
+-- 前端只能回传选项下标，杜绝自造题库 / 前端改答案。
+local ATLAS_FP_COLS = { "吃", "喝", "玩", "历史", "文化", "艺术", "景点", "冷知识" }
+local function atlas_polaris_make_quiz(lit)
+	local raw = fs.readfile(ATLAS_FOOTPRINTS)
+	if not raw then return nil end
+	local rows, pool = {}, {}
+	for line in raw:gmatch("[^\r\n]+") do
+		local f = {}
+		for tok in line:gmatch("[^\t]+") do f[#f + 1] = tok end
+		if #f >= 9 then
+			local cc = f[1]:upper()
+			rows[cc] = { f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9] }
+			if lit[cc] then pool[#pool + 1] = cc end
+		end
+	end
+	if #pool < 4 then return nil end
+	local qid = tonumber(atlas_gt_scalar("SELECT COALESCE(MAX(qid), 0) + 1 FROM polaris_quiz")) or 1
+	local now = os.time()
+	local out = {}
+	for k = 1, 3 do
+		local cc = pool[math.random(#pool)]
+		local col = math.random(0, 7)
+		local ans = rows[cc][col + 1]
+		local opts = { ans }
+		local guard = 0
+		while #opts < 4 and guard < 80 do
+			guard = guard + 1
+			local oc = pool[math.random(#pool)]
+			if oc ~= cc then
+				local v = rows[oc][col + 1]
+				local dup = false
+				for j = 1, #opts do if opts[j] == v then dup = true end end
+				if not dup then opts[#opts + 1] = v end
+			end
+		end
+		if #opts < 4 then return nil end
+		for j = #opts, 2, -1 do
+			local r = math.random(j)
+			opts[j], opts[r] = opts[r], opts[j]
+		end
+		local ai = 0
+		for j = 1, 4 do if opts[j] == ans then ai = j - 1 end end
+		atlas_gt_sql("INSERT INTO polaris_quiz (qid, cc, col, ai, o0, o1, o2, o3, passed, ts) VALUES (" ..
+			qid .. ", '" .. atlas_q(cc) .. "', " .. col .. ", " .. ai .. ", '" ..
+			atlas_q(opts[1]) .. "', '" .. atlas_q(opts[2]) .. "', '" .. atlas_q(opts[3]) .. "', '" ..
+			atlas_q(opts[4]) .. "', 0, " .. now .. ")")
+		out[#out + 1] = { qid = qid, cc = cc, col = col, col_name = ATLAS_FP_COLS[col + 1], options = opts }
+		qid = qid + 1
+	end
+	return out
+end
+
 -- Polaris 会签认证：GET 只读；POST + CSRF，且必须先持有 ACE 认证（防未全亮者伪造）。
--- 前端在打开彩蛋礼物或刮开足迹卡时附带上报已刮开数，SQLite 只增不减，首次 cert_at 不变。
+-- act=scr 刮开足迹 / explore 点开维基 / egg 彩蛋 / quiz_get|quiz_post 领航问答 / endorse 玩家反签。
+-- 所有星等落 SQLite，只增不减，首次 cert_at 不变，升级保留。
 function api_atlas_polaris()
 	if http.getenv("REQUEST_METHOD") ~= "POST" then
 		http.prepare_content("application/json")
@@ -1767,15 +1854,89 @@ function api_atlas_polaris()
 		http.write_json({ ok = false, error = "ace_not_certified" })
 		return
 	end
-	local scr = tonumber(http.formvalue("scr")) or 0
-	if scr < 0 then scr = 0 end
-	if scr > ATLAS_DENOM then scr = ATLAS_DENOM end
-	scr = math.floor(scr)
+	local st = atlas_parse_lifetime()
+	local lit = st.countries
+	local lit_n = 0
+	for _ in pairs(lit) do lit_n = lit_n + 1 end
 	local now = os.time()
+	local act = http.formvalue("act") or "scr"
+	local ok, extra = true, nil
 	atlas_gt_init()
-	atlas_gt_sql("INSERT OR IGNORE INTO polaris_cert (id, cert_at, scr, no) VALUES (1, " .. now .. ", " .. scr .. ", '0001')")
-	atlas_gt_sql("UPDATE polaris_cert SET scr = MAX(scr, " .. scr .. ") WHERE id = 1")
+	atlas_gt_sql("INSERT OR IGNORE INTO polaris_cert (id, cert_at, scr, no) VALUES (1, " .. now .. ", 0, '0001')")
+
+	if act == "scr" then
+		local cc = (http.formvalue("cc") or ""):upper()
+		if cc ~= "" and not lit[cc] then
+			ok, extra = false, "cc_not_lit"
+		else
+			local scr = tonumber(http.formvalue("scr")) or 0
+			if scr < 0 then scr = 0 end
+			if scr > math.min(ATLAS_DENOM, lit_n) then scr = math.min(ATLAS_DENOM, lit_n) end
+			scr = math.floor(scr)
+			atlas_gt_sql("UPDATE polaris_cert SET scr = MAX(scr, " .. scr .. ") WHERE id = 1")
+		end
+	elseif act == "explore" then
+		local cc = (http.formvalue("cc") or ""):upper()
+		local col = tonumber(http.formvalue("col")) or -1
+		if col < 0 or col > 7 or not lit[cc] then
+			-- CC / 栏位不在已点亮集合内，直接拒绝
+			ok, extra = false, "bad_explore"
+		end
+		if ok then
+			local today = os.date("%Y%m%d")
+			local day_n = tonumber(atlas_gt_scalar("SELECT COUNT(*) FROM polaris_explore WHERE day = '" .. today .. "'")) or 0
+			if day_n < 24 then
+				atlas_gt_sql("INSERT OR IGNORE INTO polaris_explore (cc, col, day, ts) VALUES ('" ..
+					atlas_q(cc) .. "', " .. col .. ", '" .. today .. "', " .. now .. ")")
+			else
+				extra = "daily_cap"
+			end
+		end
+	elseif act == "egg" then
+		atlas_gt_sql("UPDATE polaris_cert SET egg = 1 WHERE id = 1")
+	elseif act == "quiz_get" then
+		math.randomseed(now + math.floor(os.clock() * 1000))
+		local qs = atlas_polaris_make_quiz(lit)
+		if not qs then ok, extra = false, "quiz_unavailable"
+		else extra = { questions = qs } end
+	elseif act == "quiz_post" then
+		local function split_nums(s)
+			local t = {}
+			for tok in tostring(s or ""):gmatch("%d+") do t[#t + 1] = tonumber(tok) end
+			return t
+		end
+		local qids, picks = split_nums(http.formvalue("qids")), split_nums(http.formvalue("picks"))
+		if #qids ~= 3 or #picks ~= 3 then
+			ok, extra = false, "bad_quiz"
+		else
+			local right = 0
+			for i = 1, 3 do
+				local row = atlas_gt_sql("SELECT ai, passed FROM polaris_quiz WHERE qid = " .. qids[i]):gsub("[\r\n]+$", "")
+				local ai, passed = row:match("^(%d+)|(%d+)$")
+				if ai and tonumber(ai) == picks[i] then
+					right = right + 1
+					if passed and tonumber(passed) == 0 then
+						atlas_gt_sql("UPDATE polaris_quiz SET passed = 1 WHERE qid = " .. qids[i])
+					end
+				end
+			end
+			extra = { correct = right }
+			if right == 3 then atlas_gt_sql("UPDATE polaris_cert SET quiz = 1 WHERE id = 1") end
+		end
+	elseif act == "endorse" then
+		local before = atlas_polaris_read()
+		local star = tonumber(http.formvalue("star")) or 0
+		if not before.endorse_open then ok, extra = false, "not_unlocked"
+		elseif star < 1 or star > 5 then ok, extra = false, "bad_star"
+		else atlas_gt_sql("UPDATE polaris_cert SET endorse = " .. math.floor(star) .. " WHERE id = 1") end
+	else
+		ok, extra = false, "bad_action"
+	end
 	local pl = atlas_polaris_read()
+	local resp = { ok = ok, polaris = pl }
+	if type(extra) == "table" then
+		for k, v in pairs(extra) do resp[k] = v end
+	elseif extra then resp.error = extra end
 	http.prepare_content("application/json")
-	http.write_json({ ok = pl.cert and true or false, polaris = pl })
+	http.write_json(resp)
 end

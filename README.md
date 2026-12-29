@@ -39,12 +39,12 @@
 - **第二层 · 烟花**：连点 🎁 三下，整块屏幕化作夜空。菊花、光环、金柳、双色四种烟花轮流炸开，约 2800 个粒子飞上去自己排成字——「恭喜完成 ACE 终身成就 / 地球访客 / 我们的梦想是星辰大海 / 下一站，银河系见 / byebye ~」。纯 Canvas 2D，没有一张图片、一个视频。
 - **第三层 · 片尾**：再进一层，烟花退成背景，制作名单在星空里向上滚，右下角「THE END」缓缓亮起；配乐由 Web Audio 实时合成——D 小调转 D 大调，铜管、定音鼓、钟琴、卷积混响，**一个音频文件都没有**。名单滚到最后，是 105 个字的感言一个字一个字蹦出来，落款 `powered by ACE ♥️ & Polaris ✨`。
 - **留下来的纪念章**：看过礼物的人，首页地球卡右上角会多出一枚珐琅鎏金「ACE 认证全球旅客」徽章——海军蓝缎带、珠边金盘、斜轴地球、环球航线与纸飞机、编号 No. 0249。点开是认证卡：认证日期、编号、点亮国家、极地打卡。认证写进 sqlite（`/etc/ace/atlas/gt.db`），opkg 升级不覆盖，sysupgrade 靠 `/lib/upgrade/keep.d/ace` 保留整目录；库丢了，再打开一次礼物就重建。
-- **Polaris 会签徽章**：ACE 认证之后，打开彩蛋礼物或刮开任意一张足迹卡，旁边会再挂上一枚银紫「Polaris 星图领航员」会签章（北极星 + 星轨 + 星座连线，No. 0001，与金章反相轻摆）。两枚章凑齐后地球卡泛起双章星辉，两张认证卡可以互跳；Polaris 卡记录会签日期、共同点亮国家、已刮开足迹数，落款 `powered by ACE ♥️ & Polaris ✨`。会签写进同一 sqlite 的新表 `polaris_cert`（`/api/atlas-polaris`，需 CSRF 且必须已持有 ACE 认证，刮开数只增不减，首次会签时间永不改写），同样升级不丢。
+- **Polaris 会签徽章 · 星等系统**：ACE 认证之后，打开彩蛋礼物即由 Polaris 会签，旁边挂上一枚银紫「Polaris 星图领航员」会签章（北极星 + 星轨 + 星座连线，No. 0001，与金章反相轻摆）。这枚章**不是白送的贴纸**：星等靠四类真实互动攒出来——刮开足迹卡 +1 星/国（两段式刮开：刮到阈值只半开，点开一条维基资料或按「收下这颗星」才落星，0.6 秒内一把全开的要刮更久）、点开 8 栏维基每 8 条 +1 星（每日封顶 3 星）、跑完三层彩蛋 +3 星、服务端从足迹动态出 3 题的「领航问答」全对 +5 星。星等分 1★ 初见星辉 / 2★ 星图领航 / 3★ 深空共航 / 4★ 双向会签（249 星，开放玩家给 AI 反签打星）；徽章外圈星轨随档位浮现，下方挂 `✦N` 星数角标，满档时地球卡泛强星辉。全部落同一 sqlite（`/etc/ace/atlas/gt.db` 的 `polaris_cert` + `polaris_explore` + `polaris_quiz`），CSRF 保护、按 `lifetime.tsv` 验真、只增不减、首次会签时间永不改写，升级不丢。
 
-| 首页双章并挂 | Polaris 会签卡 | 认证卡 / 片尾 THE END |
+| 首页双章星轨 | Polaris 星等认证卡 | 两段式刮刮卡 · 领航问答 |
 |---|---|---|
-| ![地球卡右上角的 ACE 与 Polaris 双章](docs/screenshots/atlas-dual-medal.png) | ![Polaris 星图领航员会签卡](docs/screenshots/atlas-polaris-cert.png) | ![全球旅客认证卡](docs/screenshots/atlas-cert.png) · ![片尾 THE END](docs/screenshots/atlas-the-end.png) |
-| ![旧版单章留档](docs/screenshots/atlas-medal.png) | | |
+| ![地球卡右上角的 ACE 与 Polaris 星轨双章](docs/screenshots/atlas-polaris-stars.png) | ![Polaris 星等认证卡与玩家反签](docs/screenshots/atlas-polaris-tier-card.png) | ![刮开半露 8 栏](docs/screenshots/atlas-polaris-scratch.png) · ![领航问答](docs/screenshots/atlas-polaris-quiz.png) |
+| ![初版双章留档](docs/screenshots/atlas-dual-medal.png) | ![初版会签卡](docs/screenshots/atlas-polaris-cert.png) | ![认证卡 / 片尾 THE END](docs/screenshots/atlas-cert.png) · ![THE END](docs/screenshots/atlas-the-end.png) |
 
 全部跑在 256MB 内存的家用路由器上：地球、国旗、烟花是代码画的，交响乐是代码现场演奏的，整页没有一张图片、一个音频文件、一个第三方库。**别人做功能，我们做纪念品。**
 
@@ -240,7 +240,7 @@ SQLite，自动滚动保留），曲线按「耗时」画四条线——YouTube 
 |---|---|
 | ![手机端刮开后展开全部 8 栏](docs/screenshots/atlas-footprint-expand.png) | ![桌面端：日本已刮开 8 栏，其余仍盖着涂层](docs/screenshots/atlas-scratch-desktop.png) |
 
-- **全亮彩蛋 & ACE 认证全球旅客**：249/249 全亮后地球右上角出现 🎁，点开是彩蛋卡（金箔 + 统计 + 金句）；连点 🎁 三下进全屏烟花，粒子和成「恭喜完成 ACE 终身成就 · 地球访客 · 我们的梦想是星辰大海 · 下一站，银河系见」；再进电影片尾——滚动制作名单、右下角 THE END、Web Audio 程序化交响、逐字蹦出的感言。打开过彩蛋卡的人，首页地球卡右上角永久挂一枚珐琅鎏金「ACE 认证全球旅客」徽章（No. 0249），点开看认证日期 / 点亮数 / 极地打卡。认证记录存 sqlite `/etc/ace/atlas/gt.db`（单行表 `gt_cert`，首次认证时间永不改写）——不在包内、opkg 升级不覆盖，`/lib/upgrade/keep.d/ace` 保证 sysupgrade 固件升级也保留整目录；库文件丢了再开一次彩蛋即重新写入。 此外还有 Polaris 会签认证（`polaris_cert` 表，No. 0001）：持有 ACE 认证后，打开彩蛋礼物或刮开足迹卡即由 `/api/atlas-polaris` 会签，首页地球卡右上角并挂银紫星图章，两张认证卡互跳。
+- **全亮彩蛋 & ACE 认证全球旅客**：249/249 全亮后地球右上角出现 🎁，点开是彩蛋卡（金箔 + 统计 + 金句）；连点 🎁 三下进全屏烟花，粒子和成「恭喜完成 ACE 终身成就 · 地球访客 · 我们的梦想是星辰大海 · 下一站，银河系见」；再进电影片尾——滚动制作名单、右下角 THE END、Web Audio 程序化交响、逐字蹦出的感言。打开过彩蛋卡的人，首页地球卡右上角永久挂一枚珐琅鎏金「ACE 认证全球旅客」徽章（No. 0249），点开看认证日期 / 点亮数 / 极地打卡。认证记录存 sqlite `/etc/ace/atlas/gt.db`（单行表 `gt_cert`，首次认证时间永不改写）——不在包内、opkg 升级不覆盖，`/lib/upgrade/keep.d/ace` 保证 sysupgrade 固件升级也保留整目录；库文件丢了再开一次彩蛋即重新写入。 此外还有 Polaris 会签认证与星等系统（`polaris_cert` / `polaris_explore` / `polaris_quiz` 表，No. 0001）：持有 ACE 认证后打开彩蛋礼物即会签，首页并挂银紫星图章、四档星轨与星数角标；刮卡、点维基、彩蛋、领航问答四类互动攒星，249 星解锁玩家反签，两张认证卡互跳。
 - **数据边界（诚实声明）**：国家码来自路由器出口的公网 IP 做本地推断（MaxMind 风格），**只记国家码、首亮日期、计数**，不记具体访问的域名 / 网站 / 设备明细，也不上传任何云端。`lifetime.tsv` 是详情页碰闪盘的主组件，每 5 分钟才写一次盘（无变化不写），重启不丢历史；另有一个只在打开彩蛋卡时写入的认证记录 `atlas/gt.db`（sqlite，仅一行认证日期与快照）。计数口径 = 出口流量所在国家，**不是**"你本人去过"，更不是精确到城市的轨迹——把护照当纪念品看，别当行程单看。
 
 **设置页** —— 连接方式、TUN 接管、DNS 接管 / 防泄漏、LAN 失联自愈等运行参数，保存后服务自动重启
