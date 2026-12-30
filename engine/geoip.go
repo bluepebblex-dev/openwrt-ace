@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"sort"
 	"strings"
 )
 
@@ -579,6 +580,96 @@ func maybeCC(s string) string {
 		}
 	}
 	return s
+}
+
+// ---------------------------------------------------------------------------
+// defaultGeoIPPath 按 $WARP_CLIENT_HOME/core → /etc/ace/core → /etc/mihomo 的顺序
+// 找本地 geoip.metadb；纯本地、不联网。
+func defaultGeoIPPath() string {
+	if home := os.Getenv("WARP_CLIENT_HOME"); home != "" {
+		c := home + "/core/geoip.metadb"
+		if fileExists(c) {
+			return c
+		}
+	}
+	for _, p := range []string{"/etc/ace/core/geoip.metadb", "/etc/mihomo/geoip.metadb"} {
+		if fileExists(p) {
+			return p
+		}
+	}
+	return ""
+}
+
+// cnIPv4CIDRs 遍历本地 MMDB 的 IPv4 搜索树，提取所有标记为 CN 的最小 CIDR 覆盖。
+// 用途：TUN 接管时把国内公网段排除出 auto-route，让 bypass 模式下国内流量
+// 直接走主表 WAN，而不是先被 ip rule 卷进 gVisor TUN 再由规则层放行——
+// 隧道未就绪时那几十秒会把 LAN 到国内服务（含管理会话）的 TCP 全掐断。
+// MMDB 树本身已压缩相同国家码的相邻前缀，这里再做一次排序合并兜底。
+func cnIPv4CIDRs() []string {
+	p := defaultGeoIPPath()
+	if p == "" {
+		return nil
+	}
+	r, err := mmdbOpen(p)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	start := uint32(0)
+	if r.ipVersion == 6 {
+		start = r.ipv4Start
+	}
+	var walk func(node uint32, prefix uint32, depth int)
+	walk = func(node uint32, prefix uint32, depth int) {
+		if depth >= 32 || node >= r.nodeCount {
+			return
+		}
+		for bit := 0; bit < 2; bit++ {
+			rec := r.readNodeRec(node, bit)
+			p2 := prefix | (uint32(bit) << uint(31-depth))
+			if rec > r.nodeCount {
+				abs := rec - r.nodeCount + r.searchTree
+				if abs >= r.searchTree && abs < r.dataEnd && r.valueAt(abs) == "cn" {
+					out = append(out, fmt.Sprintf("%d.%d.%d.%d/%d",
+						byte(p2>>24), byte(p2>>16), byte(p2>>8), byte(p2), depth+1))
+				}
+			} else if rec < r.nodeCount {
+				walk(rec, p2, depth+1)
+			}
+		}
+	}
+	walk(start, 0, 0)
+	return sortCIDRStrings(out)
+}
+
+// sortCIDRStrings 去重并按数值排序（MMDB 树已压缩相同国家码的相邻前缀）。
+func sortCIDRStrings(list []string) []string {
+	var pfxs []netip.Prefix
+	seen := map[netip.Prefix]bool{}
+	for _, s := range list {
+		p, err := netip.ParsePrefix(s)
+		if err != nil || !p.Addr().Is4() {
+			continue
+		}
+		p = p.Masked()
+		if !seen[p] {
+			seen[p] = true
+			pfxs = append(pfxs, p)
+		}
+	}
+	sort.Slice(pfxs, func(i, j int) bool {
+		a, b := uint32(pfxs[i].Addr().As4()[0])<<24|uint32(pfxs[i].Addr().As4()[1])<<16|uint32(pfxs[i].Addr().As4()[2])<<8|uint32(pfxs[i].Addr().As4()[3]),
+			uint32(pfxs[j].Addr().As4()[0])<<24|uint32(pfxs[j].Addr().As4()[1])<<16|uint32(pfxs[j].Addr().As4()[2])<<8|uint32(pfxs[j].Addr().As4()[3])
+		if a != b {
+			return a < b
+		}
+		return pfxs[i].Bits() < pfxs[j].Bits()
+	})
+	res := make([]string, 0, len(pfxs))
+	for _, p := range pfxs {
+		res = append(res, p.String())
+	}
+	return res
 }
 
 // ---------------------------------------------------------------------------

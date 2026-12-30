@@ -941,7 +941,17 @@ func renderClientConfig(opts options, ce cachedEndpoint, run protoRun) ([]byte, 
 		if dev := tunDeviceName(); dev != "" {
 			fmt.Fprintf(&b, "  device: %s\n", dev)
 		}
-		if ex := tunRouteExclude(); len(ex) > 0 {
+		ex := tunRouteExclude()
+		if opts.proxyMode == modeBypass {
+			// Bypass sends domestic traffic straight out. Excluding CN IPv4
+			// prefixes from the TUN auto-route itself (rather than relying on
+			// a GEOIP,CN,DIRECT rule inside mihomo) keeps LAN→CN sessions off
+			// the gVisor stack entirely: when the WARP tunnel is still being
+			// scanned/re-established, auto-route must not blackhole domestic
+			// traffic (including the operator's own management connection).
+			ex = append(ex, cnIPv4CIDRs()...)
+		}
+		if len(ex) > 0 {
 			// Router deployments must never swallow their own LAN: the
 			// management IP, DHCP/DNS on the bridge and every other local
 			// service live in these ranges, and a tunnel that routes them

@@ -53,6 +53,11 @@ LOG=/var/log/ace.log
 # 日志在 tmpfs 上，但长跑几天也会撑大；超过 1MB 就重开
 [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 1048576 ] && : > "$LOG"
 
+# 路由器 TUN 接管时排除自身 LAN 网段（管理 IP / DHCP / DNS 不能被隧道吞掉）；
+# bypass 模式下引擎还会把 geoip.metadb 的 CN 公网段一并排除出 auto-route，
+# 避免隧道未就绪时把 LAN 到国内服务的连接黑洞掉。
+export ACE_LAN_BYPASS=1
+
 # -hold 让 connect 连上之后不返回，procd 才有「一个活着的 PID」可看护。
 # 不带它的话 connect 打完状态行就退出，procd 每隔几秒重生一次，每次都把
 # 上一个内核杀掉重建隧道（日志里会看到一串 killed stale core + connected）。

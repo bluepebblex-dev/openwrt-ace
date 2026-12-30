@@ -96,3 +96,24 @@ func TestCountryFromValue(t *testing.T) {
 		t.Errorf("map: got %q", got)
 	}
 }
+
+func TestSortCIDRStrings(t *testing.T) {
+	in := []string{"162.14.3.0/24", "8.8.8.0/24", "162.14.3.0/24", "bad", "1.1.1.0/24", "162.14.0.0/16"}
+	want := []string{"1.1.1.0/24", "8.8.8.0/24", "162.14.0.0/16", "162.14.3.0/24"}
+	got := sortCIDRStrings(in)
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("index %d: got %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestCNCIDRsMissingDB(t *testing.T) {
+	t.Setenv("WARP_CLIENT_HOME", t.TempDir())
+	if got := cnIPv4CIDRs(); got != nil {
+		t.Fatalf("expected nil without database, got %d entries", len(got))
+	}
+}

@@ -421,7 +421,7 @@ dns-hijack`，在 Linux 上是原生的；改用 TPROXY 要重做一整套 nft �
 
 **三层安全网**（都是踩坑后加的）：
 
-1. `route-exclude-address` 排除 `192.168/10/172.16` —— 局域网流量永不进隧道；
+1. `route-exclude-address` 排除 `192.168/10/172.16` 私网，并在 bypass 模式下从本地 `geoip.metadb` 提取约 4771 条 CN IPv4 段一并排除 —— 局域网与国内公网流量根本不进 `ace0`，直接走主表 WAN。这比「进 TUN 后靠 `GEOIP,CN,DIRECT` 放行」更稳：端点重扫/隧道尚未就绪时，auto-route 不会先把 LAN 到国内服务（含管理会话）的 TCP 黑洞掉，也省掉 gVisor 绕路；
 2. 就绪后连续三次探活失败则自动断开，不让路由器挂在「显示已连接、实际不通」的状态；
 3. 断开时按备份还原 dnsmasq、删掉 zone、`conntrack -F` 清流表。
 
