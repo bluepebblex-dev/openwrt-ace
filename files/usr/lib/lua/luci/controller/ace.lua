@@ -88,6 +88,17 @@ local function shq(s)
 	return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end
 
+-- 端口值虽然 api_save 已校验为 1–65535，但 UCI 可能被手工或外部脚本改坏；
+-- 拼进 wget / curl URL 前再兜一层，非法值回退默认，绝不把原始字符串带进 shell。
+local function port_or(section, option, default)
+	local v = cursor():get("ace", section, option)
+	local n = tonumber(v)
+	if n ~= nil and n == math.floor(n) and n >= 1 and n <= 65535 then
+		return tostring(math.floor(n))
+	end
+	return default
+end
+
 local function read_state()
 	local raw = fs.readfile("/etc/ace/state.json")
 	if not raw or raw == "" then
@@ -492,7 +503,7 @@ function api_status()
 
 	-- 流量速率/累计：mihomo 控制接口只听 127.0.0.1 且无 secret，由本进程
 	-- （root）代查。速率由前端用两次轮询的总量差算，后端不做有状态缓存。
-	local aport = cursor():get("ace", "main", "api_port") or "9090"
+	local aport = port_or("main", "api_port", "9090")
 	-- 未连接时 mihomo 没在跑，这个请求只会白等 2s 超时，前端也不展示流量；
 	-- 连接态翻转后的第一帧 running 就已为真，不会漏掉刚开始的累计量。
 	local conn
@@ -610,7 +621,7 @@ function api_diagnose()
 	end
 
 	-- 5. 控制器可达：mihomo 的本地 API 是数据面的晴雨表
-	local aport = cursor():get("ace", "main", "api_port") or "9090"
+	local aport = port_or("main", "api_port", "9090")
 	local conn = sys.exec("wget -q -T 2 -O- http://127.0.0.1:" .. aport .. "/connections 2>/dev/null")
 	local ctl_ok = conn and conn ~= ""
 	add(ctl_ok and true or false, "本地控制器",
@@ -974,8 +985,8 @@ local function ace_health()
 	end
 
 	-- mixed_port / api_port 都可在设置页改，必须读实际值，不能写死 7890。
-	local aport = cursor():get("ace", "main", "api_port") or "9090"
-	local mport = cursor():get("ace", "main", "mixed_port") or "7890"
+	local aport = port_or("main", "api_port", "9090")
+	local mport = port_or("main", "mixed_port", "7890")
 	-- %{http_code} 204 说明真从出口拿到了响应；time_total 是含握手的完整往返。
 	local probe = sys.exec("curl -x http://127.0.0.1:" .. mport .. " -m 12 -sS -o /dev/null "
 		.. "-w '%{http_code} %{time_total}' https://www.gstatic.com/generate_204 2>/dev/null")

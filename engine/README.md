@@ -1,11 +1,37 @@
-# XEHN
+# ACE Engine (`openwrt-ace/engine`)
+
+> **This README describes the engine's upstream lineage and its Windows/macOS ancestry.**
+> The maintained product in **this repository** is [ACE for OpenWrt](../README.md),
+> the router edition of [GeorgeXie2333/usque-app](https://github.com/GeorgeXie2333/usque-app).
+> For Android / Windows / macOS / Linux builds, use the upstream releases.
+> The Windows/macOS sections below are kept as historical context for the Go engine
+> that this repository adapts to OpenWrt; do not treat `xehn.exe` downloads as
+> part of `openwrt-ace`.
+
+## Lineage and sync policy
+
+| layer | origin | role in this repository |
+|---|---|---|
+| MASQUE / WARP protocol & endpoint scanning | [`GeorgeXie2333/usque-app`](https://github.com/GeorgeXie2333/usque-app) (MIT) | upstream of the router edition; fixes and protocol knowledge flow downstream here |
+| Windows & early macOS Go engine (formerly XEHN) | this engine tree, built on [`vernette/warpscout`](https://github.com/vernette/warpscout)'s scanning engine | **historical** ancestor of the current engine; Windows GUI and `xehn.exe` packaging are not built or released here |
+| OpenWrt adaptation | this repository | procd service, TUN lifecycle (verify-before-takeover), DNS on 7874, fw4 zone, LuCI UI, ipk/apk packaging |
+
+This engine is **not** synced verbatim from `usque-app` nor from the old XEHN
+Windows client: router-specific fixes here are not automatically upstreamed, and
+upstream releases are not automatically merged into this tree. When porting
+changes between platforms, check both sides rather than assuming a shared base.
+
+---
+
+## Historical: XEHN Windows client
 
 A Windows client for Cloudflare WARP that scans for the best endpoint and
 connects through it in one click — built on top of
 [`vernette/warpscout`](https://github.com/vernette/warpscout)'s scanning engine
 with an embedded Clash (mihomo) core for actual traffic routing.
 
-**Download:** [latest release](https://github.com/hezhanleiok/xehn/releases/latest)
+**Download (historical XEHN project, not this repository):**
+[latest release](https://github.com/hezhanleiok/xehn/releases/latest)
 — unzip the portable package anywhere writable and double-click
 `xehn.exe`. The package carries no account: the first connect registers
 a fresh WARP device for that machine.
@@ -299,7 +325,7 @@ xehn (package main)            the warpscout engine (verbatim) +
 
 ## Build
 
-Requires Go 1.26+ (module targets 1.26.3). On networks where
+Requires Go 1.27+ (module targets `go 1.27`). On networks where
 `proxy.golang.org` is unreachable, point Go at a mirror:
 
 ```powershell

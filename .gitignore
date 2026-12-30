@@ -9,3 +9,6 @@ engine/vendor/
 
 # macOS
 .DS_Store
+
+# 动画编辑工程源文件（发布只保留 docs/demo 下的 GIF）
+*.miora

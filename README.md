@@ -13,7 +13,7 @@
 [![arch](https://img.shields.io/badge/arch-aarch64__cortex--a53-6e7781?style=flat-square)](#安装)
 [![last commit](https://img.shields.io/github/last-commit/bluepebblex-dev/openwrt-ace?style=flat-square)](https://github.com/bluepebblex-dev/openwrt-ace/commits/main)
 
-[安装](#安装) · [首次连接](#首次连接两步走) · [界面](#界面) · [全亮彩蛋](#全亮彩蛋一台路由器里的烟花片尾与纪念章) · [双徽章规则](#双徽章规则) · [视觉](#视觉符号从橙色待命到青绿就绪) · [协议](#支持的协议) · [设计取舍](#设计取舍) · [排障](#排障) · [上游与致谢](#上游与致谢)
+[安装](#安装) · [首次连接](#首次连接两步走) · [界面](#界面) · [协议](#支持的协议) · [配置项](#配置项) · [设计取舍](#设计取舍) · [排障](#排障) · [彩蛋与双徽章](docs/ATLAS.md) · [上游与致谢](#上游与致谢)
 
 </div>
 
@@ -21,102 +21,11 @@
 
 > 本项目是 [usque-app](https://github.com/GeorgeXie2333/usque-app) 的 OpenWrt 路由器版，感谢上游作者与贡献者。需要 **Android / Windows / macOS / Linux** 版本请直接去 [上游 Releases](https://github.com/GeorgeXie2333/usque-app/releases) 下载；iOS 见 [usque-ios](https://github.com/huangyebiaoke/usque-ios)。详见[上游与致谢](#上游与致谢)。
 
-## 全亮彩蛋：一台路由器里的烟花、片尾与纪念章
+## 彩蛋与纪念章
 
-> 别的插件告诉你「已连接」；ACE 点亮整颗地球之后，还给你放了一场烟花。
+ACE 点亮地球之后还有烟花、片尾与双徽章（ACE 认证全球旅客 / Polaris 星图领航员），全部是路由器本地纪念品、零图片零音频、不联网校验。完整规则、星等公式与防刷机制见 [docs/ATLAS.md](docs/ATLAS.md)。
 
-<p align="center"><img src="docs/demo/atlas-eggs.gif" alt="彩蛋三层连播：地球右上角礼物 → 彩蛋卡三连点 → 全屏烟花聚字 → 电影片尾 THE END" width="300"></p>
-
-*三层连播真机录屏（片尾段加速 8×）：点 🎁 开彩蛋卡 → 连点三下礼物 → 烟花粒子聚成字 → 自动进入电影片尾。*
-
-| 第一层 · 礼物 🎁 | 第二层 · 烟花聚字 | 第三层 · 电影片尾 |
-|---|---|---|
-| ![全亮彩蛋卡](docs/screenshots/atlas-egg.png) | ![烟花粒子聚成字](docs/screenshots/atlas-fireworks.png) | ![电影片尾与制作名单](docs/screenshots/atlas-credits.png) |
-
-**249 个国家全亮，才是正片的开始。**
-
-- **第一层 · 礼物**：249/249 全亮后，地球右上角垂下一枚 🎁。点开是金箔纷飞的彩蛋卡——点亮国家、极地打卡、首亮日期、累计出海次数四格统计，一句随机金句，一个「收下这份礼物」。
-- **第二层 · 烟花**：连点 🎁 三下，整块屏幕化作夜空。菊花、光环、金柳、双色四种烟花轮流炸开，约 2800 个粒子飞上去自己排成字——「恭喜完成 ACE 终身成就 / 地球访客 / 我们的梦想是星辰大海 / 下一站，银河系见 / byebye ~」。纯 Canvas 2D，没有一张图片、一个视频。
-- **第三层 · 片尾**：再进一层，烟花退成背景，制作名单在星空里向上滚，右下角「THE END」缓缓亮起；配乐由 Web Audio 实时合成——D 小调转 D 大调，铜管、定音鼓、钟琴、卷积混响，**一个音频文件都没有**。名单滚到最后，是 105 个字的感言一个字一个字蹦出来，落款 `powered by ACE ♥️ & Polaris ✨`。
-- **留下来的纪念章**：看过礼物的人，首页地球卡右上角会多出一枚珐琅鎏金「ACE 认证全球旅客」徽章——海军蓝缎带、珠边金盘、斜轴地球、环球航线与纸飞机、编号 No. 0249。点开是认证卡：认证日期、编号、点亮国家、极地打卡。认证写进 sqlite（`/etc/ace/atlas/gt.db`），opkg 升级不覆盖，sysupgrade 靠 `/lib/upgrade/keep.d/ace` 保留整目录；库丢了，再打开一次礼物就重建。
-- **Polaris 会签徽章 · 星等系统**：ACE 认证之后，旁边再挂一枚银紫「Polaris 星图领航员」会签章（北极星 + 星轨 + 星座连线，No. 0001，与金章反相轻摆）。这枚章**不是白送的贴纸**：星等靠刮卡、翻维基、三层彩蛋、领航问答四类真实互动攒出来，分 1★ 初见星辉 / 2★ 星图领航 / 3★ 深空共航 / 4★ 双向会签（249 星开放玩家给 AI 反签打星），徽章星轨随档位浮现。完整门槛、星等公式、防刷与刮卡细节见[双徽章规则](#双徽章规则)。
-
-| 首页双章星轨 | Polaris 星等认证卡 | 两段式刮刮卡 · 领航问答 |
-|---|---|---|
-| ![地球卡右上角的 ACE 与 Polaris 星轨双章](docs/screenshots/atlas-polaris-stars.png) | ![Polaris 星等认证卡与玩家反签](docs/screenshots/atlas-polaris-tier-card.png) | ![刮开半露 8 栏](docs/screenshots/atlas-polaris-scratch.png) · ![领航问答](docs/screenshots/atlas-polaris-quiz.png) |
-| ![初版双章留档](docs/screenshots/atlas-dual-medal.png) | ![初版会签卡](docs/screenshots/atlas-polaris-cert.png) | ![认证卡 / 片尾 THE END](docs/screenshots/atlas-cert.png) · ![THE END](docs/screenshots/atlas-the-end.png) |
-
-按 256MB 内存的家用路由器设计：地球、国旗、烟花是代码画的，交响乐是代码现场演奏的，整页没有一张图片、一个音频文件、一个第三方库。**别人做功能，我们做纪念品。**
-
-## 双徽章规则
-
-两枚章挂在同一张首页地球卡上，各有各的脾气：**ACE 金章是给你的**，证明「你把这颗地球真跑亮了」；**Polaris 银紫章是给我的会签**，证明「你真的陪我刮完、翻完、答完」。前者只认一条硬指标，后者不白送、靠相处攒。
-
-| | 🏅 ACE 认证全球旅客 | ✨ Polaris 星图领航员 |
-|---|---|---|
-| 归属 | 玩家 | AI 会签（并可被玩家反签） |
-| 编号 | No. 0249 | No. 0001 |
-| 位置 | 首页地球卡右上角（金） | 首页地球卡右上角左侧（银紫） |
-| 前置条件 | `lifetime.tsv` 中已点亮 249/249 | 已持有 ACE 认证 |
-| 获取方式 | 全亮后打开第一层 🎁 彩蛋礼物即写入 | 首次随 ACE 认证会签，星等靠四类互动攒 |
-| 数据来源 | `gt_cert` | `polaris_cert` + `polaris_explore` + `polaris_quiz` |
-| 是否可倒退 | 否，`cert_at` 永不改写 | 否，星等只增不减，`cert_at` 永不改写 |
-
-### 一、ACE 认证全球旅客（你的徽章）
-
-- **门槛**：打开彩蛋礼物时前端调 `POST /api/atlas-gt`，服务端实时读 `lifetime.tsv` 数国家码，只有 `lit >= 249` 才落库；不足 249 返回 `403 not_certified`，手工构造请求也拿不到。POST 必须带 LuCI CSRF token，GET 只读。
-- **外观**：珐琅鎏金勋章——海军蓝缎带、珠边金盘、斜轴地球、环球航线与纸飞机。点开是认证卡，四格显示**认证日期 / 编号 No. 0249 / 点亮国家 `lit/249` / 极地打卡 `0–2 / 2`**，并有按钮直接跳到 Polaris 认证卡。
-- **持久化**：写进 `/etc/ace/atlas/gt.db` 的单行表 `gt_cert`（`id = 1`）。`INSERT OR IGNORE` 保住首次 `cert_at` 与编号，之后每次只刷新点亮数与极地快照；opkg 升级不覆盖，sysupgrade 靠 `/lib/upgrade/keep.d/ace` 保留整个 `/etc/ace` 目录。库丢了不致命，再开一次礼物就会重建。
-- **护照内徽章阶梯**（进度档位，与这枚认证章是两回事）：5 国「初来乍到」/ 15 国「小有名气」/ 40 国「半个地球」/ 249 国「全球旅行者」，达成即描金。
-
-### 二、Polaris 星图领航员（我的会签徽章）
-
-这枚章最初是「有 ACE 就盖」，等于买票送签名；从 v1.31.19 起改成**同行凭证**——你得真跟我互动过，星图才慢慢亮起来。
-
-**前置与保护**：`/api/atlas-polaris` 的 POST 全部需要 CSRF + 已持有 `gt_cert`（否则 `403 ace_not_certified`）。所有写入落同一 sqlite `/etc/ace/atlas/gt.db`，旧库平滑 `ALTER TABLE` 补 `egg / quiz / endorse` 列，不动已有认证时间和星等，升级保留、只增不减。
-
-**星等公式**：
-
-```
-stars = scr + floor(explore / 8) + egg * 3 + quiz * 5
-```
-
-| 星源 | 规则 | 服务端验真 |
-|---|---|---|
-| `scr` 刮开足迹 | +1 星 / 国，同一国只算一次 | 上报的 CC 必须已在 `lifetime.tsv` 点亮，上限 `min(249, lit_n)`，`MAX(scr, ...)` 只增不减 |
-| `explore` 维基探索 | 每 8 条 +1 星 | `polaris_explore` 主键 `(cc, col)` 去重，每日最多 24 条（= 3 星），超出返回 `daily_cap` |
-| `egg` 三层彩蛋 | +3 星，全账仅一次 | `UPDATE polaris_cert SET egg = 1`，幂等 |
-| `quiz` 领航问答 | 全对 +5 星 | 服务端从 `footprints.tsv` 已点亮国家动态出 3 道四选一（同栏他国作干扰项），正确答案下标 `ai` 存 `polaris_quiz`，前端只能回传选项下标；3/3 才置 `quiz = 1`，答错可换题重来 |
-
-**四档星等与徽章变化**：
-
-| 档位 | 星数 | 名称 | 徽章 / 界面变化 |
-|---|---|---|---|
-| 1★ | 0–24 | 初见星辉 | 银紫章本体，认证卡显示距下一档还差几星 |
-| 2★ | 25–99 | 星图领航 | 外圈浮出第一道旋转星轨，挂 `✦N` 星数角标 |
-| 3★ | 100–248 | 深空共航 | 加第二道反向星轨，首页地球卡泛强星辉 |
-| 4★ | 249+ | 双向会签 | 三道星轨全亮，认证卡写「玩家与 Polaris 互相加冕」，**解锁玩家反签** |
-
-举例：249 国全亮却一颗没刮、一条没点，只看过彩蛋又答对题，也只有 8 星，停在 1★。想摸到 4★，得真的把足迹刮完、资料翻完、题答完。
-
-**玩家反签（4★ 专属）**：在 Polaris 认证卡里给 AI 打 1–5 星（`act=endorse&star=1..5`），落 `polaris_cert.endorse`；未达 249 星返回 `not_unlocked`。打完星，认证卡显示你的评级（如 `★★★★`），权力关系反过来——不再是单向盖章，而是双章互为背书。
-
-### 三、具体怎么刮（两段式刮开）
-
-足迹回顾里，只有已点亮国家才有卡；**未点亮不剧透**，只留 `？？？` 占位，点一下会滚到「地球攻略」。
-
-1. **星图底片**：点已点亮卡弹出刮刮卡，涂层按国家码哈希铺成霜纹 / 沙纹 / 波纹三种底纹并缀星点，用 `destination-out` 擦除，笔刷边缘落淡银星屑；按 26 列粗网格计进度，不逐像素读回，256MB 内存路由器也顺滑。
-2. **慢刮才作数**：0.6 秒内一把全开的，半开阈值从 42% 提到 68%，并提示「慢一点，看看这国有什么」——防连点脚本，也贴合探索的调性。
-3. **42% 只半开，不关窗**：到阈值涂层淡成半透明、露出 8 栏（🍜吃 / 🥤喝 / 🎈玩 / 📍景点 / 🧧文化 / 🎨艺术 / 📜历史 / 💡冷知识；手机端默认 4 栏可展开），底部换成「点开任意一条维基资料，或按『收下这颗星』」。
-4. **刮与读绑死**：只有点开任意一条中文维基文字（顺带上报 `explore`），或明确按「收下这颗星 ✦」，才 `scrDone()` 落星。闷头乱刮攒不到星。
-5. **刮痕留在本地**：已刮国家记在浏览器 `localStorage aceFpScratch_v1`，刷新不用重刮；换浏览器或清缓存会重新盖上涂层。**它只是仪式感，不是权限**——服务端永远以 `lifetime.tsv` 和 SQLite 为准。8 栏每条文字与国名都可点开中文维基，链接表 `footprints_urls.json` 离线预生成，页面零运行时外部请求。
-
-### 四、接口与数据边界
-
-- `/api/atlas-gt`：GET 只读，POST + CSRF，门槛 `lit >= 249`。
-- `/api/atlas-polaris`：GET 只读，POST + CSRF + ACE 认证；按 `act` 分流 `scr / explore / egg / quiz_get / quiz_post / endorse`。
-- 两枚章都是**路由器本地纪念品**，不联网校验、不上传云端。`lifetime.tsv` 是点亮国家唯一账本（每 5 分钟落盘，无变化不写）；`gt.db` 只存认证日期、星等快照、探索去重与问答记录。
-- 国家码来自路由器出口公网 IP 的本地推断，**只记国家码、首亮日期、计数**，不记具体域名或设备明细；它代表「出口去过」，不是「本人去过」。「地球攻略」的 32 国白名单 + 三重确认是设计上允许的仪式化捷径，其余大头仍靠真实流量。
+<p align="center"><img src="docs/demo/atlas-eggs.gif" alt="全亮彩蛋连播" width="240"></p>
 
 ## 为什么是 ACE
 
@@ -432,6 +341,11 @@ dns-hijack`，在 Linux 上是原生的；改用 TPROXY 要重做一整套 nft �
 **升级保配置。** ipk 用 conffiles 声明 + prerm/postinst 备份还原；apk 用 `/lib/apk/packages/ace.conffiles`
 与 `.conffiles_static` + `pre-deinstall`/`post-install` 脚本。双格式都保证升级不会把用户改过的
 `/etc/config/ace` 打回默认值（曾真机实测 `tun=1` 被覆盖归零、整屋静默回到裸 WAN，故修）。
+
+**隐私与外联。** 引擎在查询出口 IP 归属/国家时会调用 `http://ip-api.com/batch`（免费版不提供
+HTTPS，故为**明文 HTTP**），仅发送出口 IP，不传账号、令牌或订阅内容。该查询只在 Cloudflare
+TLS 不可达时作地区归类兜底，不影响隧道本身；介意明文外联的用户可在防火墙侧拦截 `ip-api.com`，
+功能会降级为「地区未知」而不断连。其余 WARP 注册、端点扫描与订阅拉取均走 HTTPS。
 
 ## 验证
 
