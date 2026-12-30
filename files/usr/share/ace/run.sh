@@ -31,6 +31,16 @@ tun=$(uci -q get ace.main.tun)
 # 解析器查询跟随规则走隧道：不开的话内核从 WAN 直查明文上游，被墙域名
 # 一律拿到污染结果（youtube/google → Facebook IP），流量走隧道也白搭。
 dns_leak=$(uci -q get ace.main.dns_leak)
+# 端点耐久复检：引擎内置 -tun-ping / -tun-ping-count（下限 5 次、每次 200ms，
+# 约 1 秒小样本），在隧道内量 RTT/丢包并剔除「握手成功、几秒后被 DPI 掐断」的
+# torn down 端点；扫描排序优先用隧道内延迟与丢包，而不是只看直连 ping。
+# 只对冷扫描/重扫生效，秒连前沿与缓存直连路径完全不受影响。
+durability=$(uci -q get ace.main.endpoint_durability); durability=${durability:-1}
+# 排除已知被 DPI 过滤的边缘节点；-exclude-node 仅对 wg/awg 直连合法，
+# MASQUE 系所有端点走同一节点，引擎会在参数解析阶段直接拒绝。
+exclude_node=$(uci -q get ace.main.exclude_node); exclude_node=${exclude_node:-DME}
+# 只接受机场码（2–4 位大写字母，逗号分隔），防 uci 被手工改坏后污染命令行
+exclude_node=$(printf '%s' "$exclude_node" | tr 'a-z' 'A-Z' | tr -cd 'A-Z,')
 # 分流模式：bypass = 出国走隧道、国内直连（默认）。非法值一律回落 bypass，
 # 不让 uci 被手工改坏后把任意字符串喂给引擎的规则渲染器。
 split=$(uci -q get ace.main.split); split=${split:-bypass}
@@ -59,6 +69,10 @@ set -- connect -hold -proto "$proto" \
 # curl -x http://127.0.0.1:7890 验通路，确认引擎正常再开 TUN
 [ "$tun" = "1" ] && set -- "$@" -tun
 [ "$dns_leak" != "0" ] && set -- "$@" -dns-leak
+[ "$durability" = "1" ] && set -- "$@" -tun-ping -tun-ping-count 5
+case "$proto" in
+	wg|awg) [ -n "$exclude_node" ] && set -- "$@" -exclude-node "$exclude_node" ;;
+esac
 
 [ "$ovpn" = "1" ] && set -- "$@" -openvpn
 [ -n "$region" ] && [ "$ovpn" = "1" ] && set -- "$@" -openvpn-region "$region"

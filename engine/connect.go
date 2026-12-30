@@ -291,7 +291,7 @@ func runConnectInner(ctx context.Context, opts options) error {
 	// 直连生效：MASQUE 出口由 Cloudflare 统一决定，链式/订阅由承载方挑边，
 	// Psiphon/OpenVPN 各有自己的地区选项，MASQUE-H2 回退也不接受地区偏好。
 	// 其它路径上明确放弃并留下日志，而不是让用户误以为偏好仍在生效。
-	if filtered(opts) && !regionPrefApplies(opts) {
+	if filtered(opts) && !warpFiltersApply(opts) {
 		stageMsg(fmt.Sprintf("[%s] 出口地区/节点偏好仅对 wg/awg 直连生效，本次连接忽略该偏好", protoLabel(opts.proto)))
 		opts.colos, opts.countries, opts.dropColos, opts.dropCountries = nil, nil, nil, nil
 	}

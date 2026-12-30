@@ -41,6 +41,21 @@ func TestRegionPrefAppliesOnlyPlainWarp(t *testing.T) {
 	}
 }
 
+func TestExcludeNodeAppliesWithoutCountry(t *testing.T) {
+	o := defaultConnectOptions(protoAWG, true, false)
+	o.dropColos = []string{"DME"}
+	if !warpFiltersApply(o) {
+		t.Fatal("plain awg with only -exclude-node must keep the filter")
+	}
+	if regionPrefApplies(o) {
+		t.Fatal("without -country there is no exit-region mismatch check")
+	}
+	o.proto = protoMASQUE
+	if warpFiltersApply(o) {
+		t.Fatal("MASQUE must not keep WARP node filters")
+	}
+}
+
 func TestRegionMismatchResult(t *testing.T) {
 	mismatch, known := regionMismatchResult([]string{"us", "SG"}, "US")
 	if mismatch || !known {

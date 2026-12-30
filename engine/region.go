@@ -50,18 +50,22 @@ func regionFilterLabel(opts options) string {
 // limit the session stays connected with a warning instead of spinning.
 const regionRotateLimit = 3
 
-// regionPrefApplies reports whether an exit-region preference can be honored
-// for this connect: plain WARP (wg/awg) only. MASQUE exits are chosen by
-// Cloudflare, a chain's hops are picked by its carrier, and Psiphon/OpenVPN
-// have their own region options.
-func regionPrefApplies(opts options) bool {
-	if len(opts.countries) == 0 {
-		return false
-	}
+// warpFiltersApply reports whether endpoint filters (-country / -node /
+// -exclude-node / -exclude-country) can be honored for this connect: plain
+// WARP (wg/awg) only, regardless of whether a positive -country was given.
+// MASQUE exits are chosen by Cloudflare, a chain's hops are picked by its
+// carrier, and Psiphon/OpenVPN have their own region options.
+func warpFiltersApply(opts options) bool {
 	if opts.openvpnMode || opts.psiphonMode || opts.subCarrier || opts.through != "" {
 		return false
 	}
 	return opts.proto == protoWG || opts.proto == protoAWG
+}
+
+// regionPrefApplies reports whether an exit-region mismatch check should run
+// for this connect: plain WARP with an explicit -country preference only.
+func regionPrefApplies(opts options) bool {
+	return len(opts.countries) > 0 && warpFiltersApply(opts)
 }
 
 // regionWanted normalises a preference list to the upper-case set used by the

@@ -57,3 +57,12 @@ config ace 'main'
 
 	# 是否使用 IPv6 端点池
 	option ipv6 '0'
+
+	# 端点耐久复检：扫描候选时在隧道内发 5 次 ICMP（200ms 间隔，约 1 秒小样本），
+	# 剔除「握手成功但几秒后被 DPI 掐断」的 torn down 端点，并按隧道内延迟/丢包排序。
+	# 只作用于冷扫描/重扫，不影响秒连前沿与已缓存端点的直连速度。
+	option endpoint_durability '1'
+
+	# 额外排除的边缘节点（机场码，逗号分隔）；默认排除已知被 DPI 过滤的莫斯科 DME。
+	# 只对 wg/awg 直连生效，MASQUE 系所有端点走同一节点、引擎会拒绝该参数。
+	option exclude_node 'DME'

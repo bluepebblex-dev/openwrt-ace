@@ -538,6 +538,18 @@ function api_status()
 		end
 	end
 
+	-- 启动前预检提示（流卸载冲突 / DNS 自举失败），由 init.d 写进 /var/run/ace-preflight
+	local pre = fs.readfile("/var/run/ace-preflight")
+	if pre and pre ~= "" then
+		local list = {}
+		for line in pre:gmatch("[^\r\n]+") do
+			list[#list + 1] = line
+		end
+		if #list > 0 then
+			out.preflight = list
+		end
+	end
+
 	-- 会话时长由前端算不划算：这里直接给秒数
 	if out.started_at ~= "" then
 		local then_ = parse_rfc3339(out.started_at)

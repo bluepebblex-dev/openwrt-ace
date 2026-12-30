@@ -27,6 +27,10 @@ ACE_READY=/var/run/ace-ready
 WATCH_LOG=/var/log/ace-watchdog.log
 ACE_LOCK=/var/run/.ace.lock
 ACE_PENDING=/var/run/ace.pending
+# 启动前预检提示（流卸载冲突 / DNS 自举），由 api_status 读给首页展示
+PREFLIGHT=/var/run/ace-preflight
+# 防火墙 reload 最多重试次数：看门狗自己不许变成死循环
+FW_RELOAD_MAX=3
 
 . /lib/functions.sh
 
@@ -67,6 +71,32 @@ drop_lock() {
 	rmdir "$ACE_LOCK" 2>/dev/null
 }
 
+# ---------------------------------------------------------------- 启动前预检
+# 只读检测 + 给可执行提示，绝不擅自改用户的防火墙/DNS：
+#   * 硬件/软件流量卸载与 TUN 接管冲突时会导致网速暴跌、莫名断流；但真机上
+#     也有开着仍正常的情况，所以只提示、不阻断、不代改配置。
+#   * DNS 自举短测用当前宽带 DNS 解析 Cloudflare 域名（此时 dns.bak 已还原，
+#     测的就是用户原始 DNS）；解析不了时首次注册 WARP 账号会卡住。
+preflight_warn() {
+	logger -t ace "预检提示：$1"
+	printf '%s\n' "$1" >> "$PREFLIGHT"
+}
+
+preflight_check() {
+	: > "$PREFLIGHT"
+	local fo fohw
+	if [ "$(cfg_get tun)" = "1" ]; then
+		fo=$(uci -q get firewall.@defaults[0].flow_offloading)
+		fohw=$(uci -q get firewall.@defaults[0].flow_offloading_hw)
+		if [ "$fo" = "1" ] || [ "$fohw" = "1" ]; then
+			preflight_warn "流量卸载已开启（软件=$fo / 硬件=$fohw），可能与 TUN 冲突导致网速暴跌或断流；若遇异常可关闭：uci set firewall.@defaults[0].flow_offloading=0; uci set firewall.@defaults[0].flow_offloading_hw=0; uci commit firewall; /etc/init.d/firewall restart"
+		fi
+	fi
+	if ! nslookup -timeout=3 speed.cloudflare.com >/dev/null 2>&1; then
+		preflight_warn "当前 DNS 无法解析 speed.cloudflare.com，首次注册 WARP 账号可能卡住；建议先把上游 DNS 设为 1.1.1.1 或 223.5.5.5 后重试"
+	fi
+}
+
 # ---------------------------------------------------------------- DNS 接管
 # dnsmasq 的上游改指向内核解析器。备份只做一次，且记下 noresolv 的原值——
 # 用户的 dnsmasq 可能本来就有自定义上游，断开时必须原样还回去。
@@ -88,8 +118,13 @@ dns_apply() {
 	uci -q add_list dhcp.@dnsmasq[0].server="127.0.0.1#$DNS_PORT"
 	uci -q set dhcp.@dnsmasq[0].noresolv=1
 	uci -q commit dhcp
-	/etc/init.d/dnsmasq restart >/dev/null 2>&1
+	if ! /etc/init.d/dnsmasq restart >/dev/null 2>&1; then
+		logger -t ace "dnsmasq 接管失败，回滚原始上游"
+		dns_restore
+		return 1
+	fi
 	logger -t ace "dnsmasq 上游已指向 127.0.0.1#$DNS_PORT"
+	return 0
 }
 
 dns_restore() {
@@ -112,14 +147,31 @@ dns_restore() {
 		uci -q delete dhcp.@dnsmasq[0].noresolv
 	fi
 	uci -q commit dhcp
-	/etc/init.d/dnsmasq restart >/dev/null 2>&1
+	if ! /etc/init.d/dnsmasq restart >/dev/null 2>&1; then
+		# 备份留着，下次 start/stop 还能再还原，别把退路删了
+		logger -t ace "dnsmasq 还原失败，保留 $DNS_BAK 供下次重试"
+		return 1
+	fi
 	rm -f "$DNS_BAK"
 	logger -t ace "dnsmasq 上游已还原"
+	return 0
 }
 
 # ---------------------------------------------------------------- 防火墙
 # fw4 的 zone 是唯一既能放行 forward 又能做 masquerade 的地方；用 include 往
 # chain 里塞规则会和 fw4 自己的链顺序打架。
+# reload 有次数上限（FW_RELOAD_MAX），失败绝不无限重试，也不让接管继续往下走。
+fw_reload() {
+	local i=0
+	while [ "$i" -lt "$FW_RELOAD_MAX" ]; do
+		/etc/init.d/firewall reload >/dev/null 2>&1 && return 0
+		i=$((i + 1))
+		[ "$i" -lt "$FW_RELOAD_MAX" ] && sleep 1
+	done
+	logger -t ace "防火墙 reload 连续 $FW_RELOAD_MAX 次失败"
+	return 1
+}
+
 fw_zone_add() {
 	uci -q get firewall.ace >/dev/null 2>&1 && return 0
 	uci set firewall.ace=zone
@@ -131,13 +183,23 @@ fw_zone_add() {
 	uci set firewall.ace.masq='1'
 	uci set firewall.ace.mtu_fix='1'
 
-	uci add firewall forwarding >/dev/null
-	uci set firewall.@forwarding[-1].src='lan'
-	uci set firewall.@forwarding[-1].dest='ace'
+	# 用 uci add 返回的真实 section 名，而不是 @forwarding[-1]，避免回滚时误删
+	local fwd
+	fwd=$(uci add firewall forwarding)
+	uci set "$fwd.src=lan"
+	uci set "$fwd.dest=ace"
 
 	uci commit firewall
-	/etc/init.d/firewall reload >/dev/null 2>&1
+	if ! fw_reload; then
+		logger -t ace "防火墙 zone 添加失败，回滚刚写入的 zone 与 forwarding"
+		uci -q delete "$fwd"
+		uci -q delete firewall.ace
+		uci commit firewall
+		fw_reload || logger -t ace "回滚后防火墙 reload 仍失败，请检查 /etc/config/firewall"
+		return 1
+	fi
 	logger -t ace "已添加防火墙 zone（$TUN_DEV，masq）"
+	return 0
 }
 
 fw_zone_del() {
@@ -151,8 +213,9 @@ fw_zone_del() {
 	done
 	uci delete firewall.ace
 	uci commit firewall
-	/etc/init.d/firewall reload >/dev/null 2>&1
+	fw_reload || logger -t ace "移除防火墙 zone 后 reload 失败"
 	logger -t ace "已移除防火墙 zone"
+	return 0
 }
 
 # ---------------------------------------------------------------- 失联自愈
@@ -163,14 +226,14 @@ fw_zone_del() {
 # 「拔网线」和「驱动假死」从路由器侧无法区分，误拔 60 秒也会重启——
 # 不想用就把 lan_watchdog 设 0，或把 watchdog_action 设成 none（只记录）。
 lan_watchdog() {
-	local seen=0 bad=0 c
+	local seen=0 bad=0 none_bad=0 c
 	logger -t ace "LAN 看门狗已启动（br-lan 载波监测）"
 	while sleep 20; do
 		[ -f "$WATCH_FLAG" ] || { logger -t ace "LAN 看门狗退出"; return 0; }
 		c=$(cat /sys/class/net/br-lan/carrier 2>/dev/null)
 		[ -z "$c" ] && continue
 		if [ "$c" = "1" ]; then
-			seen=1; bad=0; continue
+			seen=1; bad=0; none_bad=0; continue
 		fi
 		[ "$seen" = "1" ] || continue
 		bad=$((bad + 1))
@@ -183,7 +246,13 @@ lan_watchdog() {
 			local action
 			action=$(cfg_get watchdog_action); action=${action:-reboot}
 			if [ "$action" = "none" ]; then
-				logger -t ace "br-lan 载波连续丢失（watchdog_action=none，仅记录不重启）"
+				# 仅记录模式也不能无限刷日志：连续 12 轮（约 4 分钟）后退出看门狗
+				none_bad=$((none_bad + 1))
+				if [ "$none_bad" -ge 12 ]; then
+					logger -t ace "br-lan 载波持续丢失（watchdog_action=none，仅记录不重启），看门狗已退出避免刷屏"
+					return 0
+				fi
+				logger -t ace "br-lan 载波连续丢失（watchdog_action=none，仅记录不重启，第 $none_bad/12 轮）"
 				continue
 			fi
 			echo "[$(date '+%F %T')] br-lan 载波连续丢失，重启路由器自愈" >> "$WATCH_LOG"
@@ -209,6 +278,32 @@ resolver_listening() {
 	else
 		return 1
 	fi
+}
+
+# 接管事后校验：不只看「命令返回 0」，还要看内核里的真实状态——
+# TUN 设备、解析器监听、dnsmasq 上游、fw4 的 ace 链。任一项没落地就别
+# touch ACE_READY，否则引擎会宣告 connected、界面显示已连、LAN 却全被丢弃。
+takeover_verify() {
+	local ok=1 i=0
+	ip link show "$TUN_DEV" >/dev/null 2>&1 || { logger -t ace "接管校验：$TUN_DEV 不存在"; ok=0; }
+	resolver_listening || { logger -t ace "接管校验：解析器 $DNS_PORT 未监听"; ok=0; }
+	if is_on dns_takeover; then
+		uci -q get dhcp.@dnsmasq[0].server 2>/dev/null | grep -q "127.0.0.1#$DNS_PORT" || \
+			{ logger -t ace "接管校验：dnsmasq 上游未指向 $DNS_PORT"; ok=0; }
+	fi
+	if command -v nft >/dev/null 2>&1; then
+		while [ "$i" -lt 3 ]; do
+			nft list ruleset 2>/dev/null | grep -q "chain forward_ace" && break
+			i=$((i + 1)); sleep 0.5
+		done
+		nft list ruleset 2>/dev/null | grep -q "chain forward_ace" || \
+			{ logger -t ace "接管校验：fw4 中缺少 forward_ace 链"; ok=0; }
+	fi
+	if [ "$ok" = "1" ]; then
+		logger -t ace "接管校验通过（TUN + 解析器 + DNS + 防火墙链）"
+		return 0
+	fi
+	return 1
 }
 
 # ---------------------------------------------------------------- 就绪钩子
@@ -237,11 +332,14 @@ post_up() {
 				j=$((j + 1)); sleep 0.5
 			done
 			if [ "$resolver_up" = "1" ]; then
-				is_on dns_takeover && dns_apply
+				if is_on dns_takeover; then
+					dns_apply || { logger -t ace "DNS 接管失败，撤销本次接管"; /etc/init.d/ace stop; return 1; }
+				fi
 			else
 				logger -t ace "内核解析器未监听，跳过 DNS 接管（局域网解析不受影响）"
 			fi
-			fw_zone_add
+			fw_zone_add || { logger -t ace "防火墙接管失败，撤销本次接管"; /etc/init.d/ace stop; return 1; }
+			takeover_verify || { logger -t ace "接管事后校验未通过，撤销本次接管"; /etc/init.d/ace stop; return 1; }
 			# 流表里已有的连接还走老路由，清掉让它们重新选路
 			command -v conntrack >/dev/null 2>&1 && conntrack -F >/dev/null 2>&1
 			logger -t ace "隧道就绪：$TUN_DEV 已建立"
@@ -326,6 +424,10 @@ start_service() {
 		logger -t ace "发现上次未还原的 DNS 备份，先恢复 dnsmasq"
 		dns_restore
 	fi
+
+	# 启动前只读预检：流卸载冲突 + DNS 自举短测，提示写进 /var/run/ace-preflight
+	# 供首页展示；绝不擅自改用户的防火墙或 DNS 配置。
+	preflight_check
 
 	local proto ovpn region mport aport core
 	proto=$(cfg_get proto); proto=${proto:-awg}

@@ -710,6 +710,9 @@
 		<span id="coreWarnText">未检测到 mihomo 内核，点连接会失败。</span>
 		<a href="<%=url('admin/services/ace/settings')%>">去设置页下载内核 →</a>
 	</div>
+	<div class="ace-warn" id="preflightWarn" style="display:none">
+		<span id="preflightText"></span>
+	</div>
 
 	<div class="ace-dial">
 		<div class="ace-dialcol">
@@ -1579,6 +1582,16 @@ function aceRender(d) {
 			'当前内核 ' + (d.core.version || '') + ' 不支持 OpenVPN 出口（需 v1.19.32+），点连接会失败。';
 	} else {
 		warn.style.display = 'none';
+	}
+	/* 启动前预检提示：流卸载冲突 / DNS 自举短测，只提示不代改配置 */
+	var pw = document.getElementById('preflightWarn');
+	if (pw) {
+		if (d.preflight && d.preflight.length) {
+			pw.style.display = '';
+			document.getElementById('preflightText').textContent = '预检提示：' + d.preflight.join(' ｜ ');
+		} else {
+			pw.style.display = 'none';
+		}
 	}
 
 	/* 流量速率：两次轮询总量差 / 实际间隔（只有实时档写顶部数值） */
