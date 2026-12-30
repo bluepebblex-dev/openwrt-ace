@@ -107,6 +107,7 @@ type clientSettings struct {
 	// name; empty means "fastest reachable".
 	SubURL     string `json:"sub_url"`
 	SubNode    string `json:"sub_node"`
+	SubGroup   string `json:"sub_group"`
 	SubCarrier bool   `json:"sub_carrier"`
 
 	// Local proxy: where clients point, where the core's API listens, and
@@ -541,5 +542,6 @@ func (s clientSettings) apply(o *options) {
 	o.openvpnNodePin = s.OpenVPNNode
 	o.subURL = strings.TrimSpace(s.SubURL)
 	o.subNode = strings.TrimSpace(s.SubNode)
+	o.subGroup = strings.TrimSpace(s.SubGroup)
 	o.subCarrier = s.SubCarrier && o.subURL != ""
 }

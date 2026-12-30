@@ -401,6 +401,7 @@ func optionsFromState(st clientState) options {
 		opts.subCarrier = true
 		opts.subURL = st.SubURL
 		opts.subNode = st.SubNode
+		opts.subGroup = st.SubGroup
 	}
 	// An OpenVPN session must come back as the SAME kind of session: without the
 	// exit descriptor a repair would rebuild the bare underlay and silently

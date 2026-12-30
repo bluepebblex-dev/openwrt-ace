@@ -33,10 +33,13 @@ const (
 )
 
 // subCacheFile is the on-disk list with the URL it came from.
+// Groups is optional: caches written before group support had no groups and
+// are refreshed once when a group mode is selected.
 type subCacheFile struct {
-	URL   string              `json:"url"`
-	At    time.Time           `json:"at"`
+	URL    string             `json:"url"`
+	At    time.Time          `json:"at"`
 	Nodes []subscription.Node `json:"nodes"`
+	Groups []subscription.Group `json:"groups,omitempty"`
 }
 
 func subCachePath() (string, error) {
@@ -83,28 +86,39 @@ func saveSubCache(f subCacheFile) error {
 // because the subscription host is momentarily unreachable — and a connect must
 // not fail just because the account's panel is down.
 func fetchSubscription(rawURL string, force bool) ([]subscription.Node, error) {
+	cfg, err := fetchSubscriptionFull(rawURL, force)
+	if err != nil {
+		return nil, err
+	}
+	return cfg.Nodes, nil
+}
+
+// fetchSubscriptionFull returns nodes and the subscription's own proxy-groups.
+// It shares the on-disk cache with fetchSubscription and keeps working from the
+// last good snapshot if the panel is momentarily unreachable.
+func fetchSubscriptionFull(rawURL string, force bool) (subscription.Config, error) {
 	rawURL = strings.TrimSpace(rawURL)
 	if rawURL == "" {
-		return nil, errors.New("订阅地址为空")
+		return subscription.Config{}, errors.New("订阅地址为空")
 	}
 	cache, haveCache := loadSubCache()
 	cacheUsable := haveCache && cache.URL == rawURL && len(cache.Nodes) > 0
 	if cacheUsable && !force && time.Since(cache.At) < subCacheTTL {
-		return cache.Nodes, nil
+		return subscription.Config{Nodes: cache.Nodes, Groups: cache.Groups}, nil
 	}
-	nodes, err := subscription.Fetch(rawURL)
+	cfg, err := subscription.FetchFull(rawURL)
 	if err != nil {
 		if cacheUsable {
 			stageMsg(fmt.Sprintf("订阅拉取失败（%v），沿用 %s 的缓存节点", err, humanAge(time.Since(cache.At))))
-			return cache.Nodes, nil
+			return subscription.Config{Nodes: cache.Nodes, Groups: cache.Groups}, nil
 		}
-		return nil, err
+		return subscription.Config{}, err
 	}
-	if err := saveSubCache(subCacheFile{URL: rawURL, At: time.Now(), Nodes: nodes}); err != nil {
+	if err := saveSubCache(subCacheFile{URL: rawURL, At: time.Now(), Nodes: cfg.Nodes, Groups: cfg.Groups}); err != nil {
 		// A cache write failure is not fatal: the nodes are already in hand.
 		fmt.Fprintln(os.Stderr, errPal.warn("订阅缓存未写入: "+err.Error()))
 	}
-	return nodes, nil
+	return cfg, nil
 }
 
 // chainDialForcesIPv4 reports whether the chain's outermost hop must be
@@ -161,17 +175,56 @@ func forceProxyIPv4YAML(raw string) string {
 	return strings.Join(out, "\n")
 }
 
-// resolveSubscriptionCarrier fills opts.subProxyRaw/subProxyName for rendering.
-// Pinned node first; when the panel has rotated it away, the fastest reachable
-// node takes over so the session still connects (and says so).
+// resolveSubscriptionCarrier fills opts.subProxyRaw/subProxyGroupsRaw/subProxyName
+// for rendering. Two modes:
+//   - subGroup set: inject the whole subscription (all proxies + proxy-groups)
+//     and point dialer-proxy at the named group, so mihomo's own url-test /
+//     load-balance / fallback logic picks and fails over between nodes.
+//   - otherwise: pinned node first; when the panel has rotated it away, the
+//     fastest reachable node takes over so the session still connects (and says so).
 func resolveSubscriptionCarrier(opts *options) error {
 	if !opts.subCarrier {
 		return nil
 	}
-	nodes, err := fetchSubscription(opts.subURL, false)
+	cfg, err := fetchSubscriptionFull(opts.subURL, false)
 	if err != nil {
 		return fmt.Errorf("订阅前置不可用: %w", err)
 	}
+	nodes := cfg.Nodes
+
+	if group := strings.TrimSpace(opts.subGroup); group != "" {
+		var chosen *subscription.Group
+		for i := range cfg.Groups {
+			if cfg.Groups[i].Name == group {
+				chosen = &cfg.Groups[i]
+				break
+			}
+		}
+		if chosen == nil {
+			names := make([]string, 0, len(cfg.Groups))
+			for _, g := range cfg.Groups {
+				names = append(names, g.Name+"("+g.Type+")")
+			}
+			return fmt.Errorf("订阅前置：找不到组「%s」；订阅里的组有: %s", group, strings.Join(names, "、"))
+		}
+		// Keep every node's YAML verbatim. In group mode we deliberately do not
+		// rewrite nodes with `ip-version: ipv4`: that would mutate wireguard /
+		// masque / openvpn blocks and break mihomo parsing.
+		parts := make([]string, 0, len(nodes)+len(cfg.Groups))
+		for _, n := range nodes {
+			parts = append(parts, n.Raw)
+		}
+		gparts := make([]string, 0, len(cfg.Groups))
+		for _, g := range cfg.Groups {
+			gparts = append(gparts, g.Raw)
+		}
+		opts.subProxyRaw = strings.Join(parts, "\n")
+		opts.subProxyGroupsRaw = strings.Join(gparts, "\n")
+		opts.subProxyName = chosen.Name
+		stageMsg(fmt.Sprintf("订阅前置已就绪：组「%s」（%s，%d 个成员，%d 个节点）", chosen.Name, chosen.Type, len(chosen.Proxies), len(nodes)))
+		return nil
+	}
+
 	forceV4 := chainDialForcesIPv4(*opts)
 	network := "tcp"
 	if forceV4 {
@@ -190,6 +243,7 @@ func resolveSubscriptionCarrier(opts *options) error {
 		raw = forceProxyIPv4YAML(raw)
 	}
 	opts.subProxyRaw = raw
+	opts.subProxyGroupsRaw = ""
 	opts.subProxyName = node.Name
 	suffix := ""
 	if forceV4 {

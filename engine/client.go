@@ -196,6 +196,7 @@ type clientState struct {
 	SubCarrier bool   `json:"sub_carrier,omitempty"`
 	SubURL     string `json:"sub_url,omitempty"`
 	SubNode    string `json:"sub_node,omitempty"`
+	SubGroup   string `json:"sub_group,omitempty"`
 }
 
 func loadState() (clientState, error) {
@@ -974,6 +975,13 @@ func renderClientConfig(opts options, ce cachedEndpoint, run protoRun) ([]byte, 
 	b.WriteString("proxies:\n")
 	b.WriteString(proxyBody)
 	b.WriteString("\nproxy-groups:\n")
+	if opts.subProxyGroupsRaw != "" {
+		// Subscription groups are emitted verbatim after the engine's own groups.
+		// mihomo resolves dialer-proxy by name regardless of order, and keeping
+		// the raw YAML preserves url / interval / tolerance / health-check settings.
+		b.WriteString(opts.subProxyGroupsRaw)
+		b.WriteString("\n")
+	}
 	if opts.openvpnMode {
 		fmt.Fprintf(&b, "  - name: %s\n    type: select\n    proxies:\n      - %s\n", mihomoOpenVPNGroup, egressName)
 		b.WriteString("rules:\n")

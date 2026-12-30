@@ -344,3 +344,59 @@ func TestParseHTTPAndSocks5URIs(t *testing.T) {
 		t.Errorf("socks5 version missing:\n%s", nodes[1].Raw)
 	}
 }
+
+// WireGuard / AmneziaWG puts server & port inside a nested `peers:` list.
+// The raw item must stay verbatim for mihomo while Node carries dial fields.
+func TestParseWireGuardPeersAndGroups(t *testing.T) {
+	body := `proxies:
+  - name: "AmneziaWG-1"
+    type: wireguard
+    private-key: "abc"
+    ip: 172.16.0.2
+    peers:
+      - server: engage.cloudflareclient.com
+        port: 2408
+        public-key: "pub"
+    mtu: 1280
+  - name: "MASQUE_H2-1"
+    type: masque
+    server: 162.159.198.213
+    port: 443
+proxy-groups:
+  - name: "⚡ 自动选择"
+    type: url-test
+    url: "https://www.gstatic.com/generate_204"
+    interval: 150
+    tolerance: 50
+    proxies: ["AmneziaWG-1", "MASQUE_H2-1"]
+  - name: "🚀 节点选择"
+    type: select
+    proxies: ["⚡ 自动选择", "DIRECT"]
+rules:
+  - MATCH,🚀 节点选择
+`
+	cfg, err := ParseFull([]byte(body))
+	if err != nil {
+		t.Fatalf("ParseFull: %v", err)
+	}
+	if len(cfg.Nodes) != 2 {
+		t.Fatalf("want 2 nodes, got %d", len(cfg.Nodes))
+	}
+	wg := cfg.Nodes[0]
+	if wg.Type != "wireguard" || wg.Server != "engage.cloudflareclient.com" || wg.Port != 2408 {
+		t.Errorf("wireguard peer fields wrong: %+v", wg)
+	}
+	if !strings.Contains(wg.Raw, "peers:") || !strings.Contains(wg.Raw, "- server: engage.cloudflareclient.com") {
+		t.Errorf("wireguard raw lost nesting:\n%s", wg.Raw)
+	}
+	if len(cfg.Groups) != 2 {
+		t.Fatalf("want 2 groups, got %d", len(cfg.Groups))
+	}
+	g := cfg.Groups[0]
+	if g.Name != "⚡ 自动选择" || g.Type != "url-test" || len(g.Proxies) != 2 || g.Proxies[0] != "AmneziaWG-1" {
+		t.Errorf("group mis-parsed: %+v", g)
+	}
+	if !strings.Contains(g.Raw, "tolerance: 50") {
+		t.Errorf("group raw lost tolerance:\n%s", g.Raw)
+	}
+}
