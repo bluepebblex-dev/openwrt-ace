@@ -173,27 +173,42 @@ fw_reload() {
 }
 
 fw_zone_add() {
-	uci -q get firewall.ace >/dev/null 2>&1 && return 0
-	uci set firewall.ace=zone
-	uci set firewall.ace.name='ace'
-	uci set firewall.ace.device="$TUN_DEV"
-	uci set firewall.ace.input='ACCEPT'
-	uci set firewall.ace.output='ACCEPT'
-	uci set firewall.ace.forward='ACCEPT'
-	uci set firewall.ace.masq='1'
-	uci set firewall.ace.mtu_fix='1'
-
-	# 用 uci add 返回的真实 section 名，而不是 @forwarding[-1]，避免回滚时误删
-	local fwd
-	fwd=$(uci add firewall forwarding)
-	uci set "$fwd.src=lan"
-	uci set "$fwd.dest=ace"
+	# 幂等：zone 可能还在，但 lan→ace 的 forwarding 被历史回滚或手工改动删掉了。
+	# 只按 zone 是否存在就 return，会让 LAN 到 ace0 的转发被 fw4 默认 drop
+	# 并回 TCP RST（界面显示已连接、局域网却上不了境外站）。
+	local created_zone=0 added_fwd=0 idx found=0
+	if ! uci -q get firewall.ace >/dev/null 2>&1; then
+		uci set firewall.ace=zone
+		uci set firewall.ace.name='ace'
+		uci set firewall.ace.device="$TUN_DEV"
+		uci set firewall.ace.input='ACCEPT'
+		uci set firewall.ace.output='ACCEPT'
+		uci set firewall.ace.forward='ACCEPT'
+		uci set firewall.ace.masq='1'
+		uci set firewall.ace.mtu_fix='1'
+		created_zone=1
+	fi
+	for idx in $(uci show firewall 2>/dev/null | sed -n "s/^firewall\.\(@forwarding\[[0-9]*\]\)=forwarding$/\1/p"); do
+		if [ "$(uci -q get "firewall.$idx.src")" = "lan" ] && [ "$(uci -q get "firewall.$idx.dest")" = "ace" ]; then
+			found=1
+			break
+		fi
+	done
+	if [ "$found" = "0" ]; then
+		# OpenWrt 的 uci add 返回的是内部 cfgXXXXXX 名，匿名 section 必须用
+		# @forwarding[-1] 索引访问，直接 `uci set "$fwd.src=..."` 会报
+		# "Entry not found" 并静默漏掉整条 lan→ace 转发。
+		uci add firewall forwarding >/dev/null
+		uci set 'firewall.@forwarding[-1].src=lan'
+		uci set 'firewall.@forwarding[-1].dest=ace'
+		added_fwd=1
+	fi
 
 	uci commit firewall
 	if ! fw_reload; then
 		logger -t ace "防火墙 zone 添加失败，回滚刚写入的 zone 与 forwarding"
-		uci -q delete "$fwd"
-		uci -q delete firewall.ace
+		[ "$added_fwd" = "1" ] && uci -q delete 'firewall.@forwarding[-1]'
+		[ "$created_zone" = "1" ] && uci -q delete firewall.ace
 		uci commit firewall
 		fw_reload || logger -t ace "回滚后防火墙 reload 仍失败，请检查 /etc/config/firewall"
 		return 1
