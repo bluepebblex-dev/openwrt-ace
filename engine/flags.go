@@ -103,10 +103,8 @@ type options struct {
 	subCarrier   bool
 	subURL       string
 	subNode      string
-	subGroup     string
-	subProxyRaw       string
-	subProxyGroupsRaw string
-	subProxyName      string
+	subProxyRaw  string
+	subProxyName string
 	// earlyStop, when > 0, lets a scan stop verifying once that many durable
 	// endpoints are found. Set by the connect path (the user is waiting, and a
 	// connect needs one endpoint); 0 for a plain `scan`, which measures all.

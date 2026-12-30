@@ -1753,7 +1753,6 @@ func buildConnectedState(opts options, ce cachedEndpoint, run protoRun, c *core.
 		SubCarrier:   opts.subCarrier,
 		SubURL:       opts.subURL,
 		SubNode:      opts.subNode,
-		SubGroup:     opts.subGroup,
 		DNSLeak:      opts.dnsLeak,
 		DomainDirect: strings.Join(opts.domainDirect, ","),
 		DomainProxy:  strings.Join(opts.domainProxy, ","),

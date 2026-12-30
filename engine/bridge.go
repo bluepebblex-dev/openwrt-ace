@@ -117,7 +117,6 @@ type bridgeConnectOpts struct {
 	// SubNode the pinned node name ("" = fastest), SubCarrier the on/off switch.
 	SubURL     string `json:"sub_url"`
 	SubNode    string `json:"sub_node"`
-	SubGroup   string `json:"sub_group"`
 	SubCarrier bool   `json:"sub_carrier"`
 }
 
@@ -176,7 +175,6 @@ func buildConnectOptions(b bridgeConnectOpts) options {
 	}
 	o.subURL = strings.TrimSpace(b.SubURL)
 	o.subNode = strings.TrimSpace(b.SubNode)
-	o.subGroup = strings.TrimSpace(b.SubGroup)
 	o.subCarrier = b.SubCarrier && o.subURL != ""
 	return o
 }
@@ -547,13 +545,12 @@ func (s *bridgeSession) handle(m bridgeMsg) bool {
 		_ = json.Unmarshal(m.Opts, &sopt)
 		go func() {
 			bridgeSend(bridgeEvent{Event: "stage", Text: "正在拉取订阅…"})
-			cfg, err := fetchSubscriptionFull(sopt.URL, sopt.Force)
+			nodes, err := fetchSubscription(sopt.URL, sopt.Force)
 			if err != nil {
 				bridgeSend(bridgeEvent{Event: "result", ID: id, OK: false, Error: err.Error()})
 				return
 			}
-			nodes := cfg.Nodes
-			bridgeSend(bridgeEvent{Event: "stage", Text: fmt.Sprintf("订阅解析成功：%d 个节点，%d 个组，正在测速…", len(nodes), len(cfg.Groups))})
+			bridgeSend(bridgeEvent{Event: "stage", Text: fmt.Sprintf("订阅解析成功：%d 个节点，正在测速…", len(nodes))})
 			lat := subscription.Latencies(nodes, 3*time.Second, 12)
 			type row struct {
 				Name    string `json:"name"`
@@ -583,14 +580,8 @@ func (s *bridgeSession) handle(m bridgeMsg) bool {
 				}
 				return a < b
 			})
-			groupRows := make([]map[string]any, 0, len(cfg.Groups))
-			for _, g := range cfg.Groups {
-				groupRows = append(groupRows, map[string]any{
-					"name": g.Name, "type": g.Type, "proxies": g.Proxies,
-				})
-			}
 			d, _ := json.Marshal(map[string]any{
-				"nodes": rows, "count": len(rows), "reachable": reachable, "groups": groupRows,
+				"nodes": rows, "count": len(rows), "reachable": reachable,
 			})
 			bridgeSend(bridgeEvent{Event: "data", Text: "sub_nodes", Data: d})
 			bridgeSend(bridgeEvent{Event: "result", ID: id, OK: true})

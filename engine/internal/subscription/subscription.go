@@ -60,23 +60,6 @@ var HTTPClient = &http.Client{Timeout: 20 * time.Second}
 
 // Fetch downloads rawURL and parses it.
 func Fetch(rawURL string) ([]Node, error) {
-	body, err := download(rawURL)
-	if err != nil {
-		return nil, err
-	}
-	return Parse(body)
-}
-
-// FetchFull downloads rawURL and parses both proxies and proxy-groups.
-func FetchFull(rawURL string) (Config, error) {
-	body, err := download(rawURL)
-	if err != nil {
-		return Config{}, err
-	}
-	return ParseFull(body)
-}
-
-func download(rawURL string) ([]byte, error) {
 	rawURL = strings.TrimSpace(rawURL)
 	if rawURL == "" {
 		return nil, errors.New("订阅地址为空")
@@ -106,7 +89,7 @@ func download(rawURL string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("订阅读取失败: %w", err)
 	}
-	return body, nil
+	return Parse(body)
 }
 
 // statusError renders a non-200 answer. Panels put the actual reason in the
@@ -217,40 +200,14 @@ func clipRunes(s string, n int) string {
 	return string(r[:n]) + "…"
 }
 
-// Group is one entry of a Clash subscription's `proxy-groups:` block. Raw is
-// the verbatim list item so it can be spliced into the generated mihomo config
-// together with the proxies without losing any panel-specific option.
-type Group struct {
-	Name    string   `json:"name"`
-	Type   string   `json:"type"`
-	Proxies []string `json:"proxies"`
-	Raw    string   `json:"raw"`
-}
-
-// Config is the full parsed subscription: proxy nodes plus the groups that
-// give them meaning (url-test / load-balance / fallback / select).
-type Config struct {
-	Nodes  []Node   `json:"nodes"`
-	Groups []Group  `json:"groups"`
-}
-
 // Parse reads a subscription body in either supported shape.
 func Parse(body []byte) ([]Node, error) {
-	cfg, err := ParseFull(body)
-	if err != nil {
-		return nil, err
-	}
-	return cfg.Nodes, nil
-}
-
-// ParseFull parses proxies AND proxy-groups. A plain URI list has no groups.
-func ParseFull(body []byte) (Config, error) {
 	text := strings.TrimSpace(strings.TrimPrefix(string(body), "\ufeff"))
 	if text == "" {
-		return Config{}, ErrNoNodes
+		return nil, ErrNoNodes
 	}
-	if nodes, groups, ok := parseClash(text); ok {
-		return Config{Nodes: nodes, Groups: groups}, nil
+	if nodes, ok := parseClash(text); ok {
+		return nodes, nil
 	}
 	// A URI list is usually base64 (standard, then URL-safe, with or without
 	// padding). Decode only when the body does not already look like URIs:
@@ -262,45 +219,32 @@ func ParseFull(body []byte) (Config, error) {
 	}
 	nodes := parseURIs(text)
 	if len(nodes) == 0 {
-		return Config{}, ErrNoNodes
+		return nil, ErrNoNodes
 	}
-	return Config{Nodes: nodes}, nil
+	return nodes, nil
 }
 
-// topLevelBlock returns the line range of a top-level YAML block key (`proxies:`,
-// `proxy-groups:`), or (-1,-1) when absent. Comments and blank lines are skipped.
-func topLevelBlock(lines []string, key string) (int, int) {
+// parseClash extracts the `proxies:` block. ok is false when the body is not a
+// Clash config at all, which sends Parse down the URI-list path.
+func parseClash(text string) ([]Node, bool) {
+	lines := strings.Split(text, "\n")
 	start := -1
 	for i, ln := range lines {
-		if strings.TrimRight(ln, " \t\r") == key {
+		if strings.TrimRight(ln, " \t\r") == "proxies:" {
 			start = i + 1
 			break
 		}
 	}
 	if start < 0 {
-		return -1, -1
+		return nil, false
 	}
-	end := len(lines)
-	for i := start; i < len(lines); i++ {
-		trimmed := strings.TrimSpace(lines[i])
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-		if len(lines[i]) > 0 && lines[i][0] != ' ' && lines[i][0] != '\t' {
-			end = i
-			break
-		}
-	}
-	return start, end
-}
-
-// splitYAMLItems divides a YAML list block into its raw `- …` items, preserving
-// indentation and comments inside each item.
-func splitYAMLItems(lines []string) ([][]string, int) {
+	// Collect items: a line starting with "- " (at any indent) opens a new
+	// proxy; everything indented under it belongs to that proxy. The block
+	// ends at the first top-level key after it (proxy-groups:, rules:, …).
 	var items [][]string
 	var cur []string
 	dashIndent := -1
-	for _, ln := range lines {
+	for _, ln := range lines[start:] {
 		trimmed := strings.TrimSpace(ln)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 			if len(cur) > 0 {
@@ -321,6 +265,7 @@ func splitYAMLItems(lines []string) ([][]string, int) {
 				continue
 			}
 		} else if indent <= dashIndent && len(cur) > 0 {
+			// Back at or above the list indent: the proxies block is over.
 			items = append(items, cur)
 			cur = nil
 			break
@@ -332,21 +277,8 @@ func splitYAMLItems(lines []string) ([][]string, int) {
 	if len(cur) > 0 {
 		items = append(items, cur)
 	}
-	return items, dashIndent
-}
-
-// parseClash extracts the `proxies:` and optional `proxy-groups:` blocks.
-// ok is false when the body is not a Clash config at all, which sends Parse
-// down the URI-list path.
-func parseClash(text string) ([]Node, []Group, bool) {
-	lines := strings.Split(text, "\n")
-	start, end := topLevelBlock(lines, "proxies:")
-	if start < 0 {
-		return nil, nil, false
-	}
-	items, dashIndent := splitYAMLItems(lines[start:end])
 	if dashIndent < 0 {
-		return nil, nil, false
+		return nil, false
 	}
 	out := make([]Node, 0, len(items))
 	for _, item := range items {
@@ -356,73 +288,9 @@ func parseClash(text string) ([]Node, []Group, bool) {
 		}
 	}
 	if len(out) == 0 {
-		return nil, nil, false
+		return nil, false
 	}
-	groups := parseProxyGroups(lines)
-	return out, groups, true
-}
-
-// parseProxyGroups extracts each `proxy-groups:` item verbatim plus its name,
-// type and member list so the desktop UI can offer the panel's own url-test /
-// load-balance / fallback groups as a carrier.
-func parseProxyGroups(lines []string) []Group {
-	start, end := topLevelBlock(lines, "proxy-groups:")
-	if start < 0 {
-		return nil
-	}
-	items, dashIndent := splitYAMLItems(lines[start:end])
-	if dashIndent < 0 {
-		return nil
-	}
-	var out []Group
-	for _, item := range items {
-		var norm []string
-		for _, ln := range item {
-			trimmed := strings.TrimRight(ln, " \t\r")
-			body := strings.TrimSpace(trimmed)
-			if body == "" {
-				continue
-			}
-			indent := len(trimmed) - len(strings.TrimLeft(trimmed, " "))
-			if indent < dashIndent {
-				indent = dashIndent
-			}
-			norm = append(norm, strings.Repeat(" ", 2+indent-dashIndent)+body)
-		}
-		if len(norm) < 2 {
-			continue
-		}
-		keyPad := len(norm[1]) - len(strings.TrimLeft(norm[1], " "))
-		raw := strings.Join(norm, "\n")
-		fields := itemFields(raw, keyPad)
-		name, typ := fields["name"], fields["type"]
-		if name == "" || typ == "" {
-			continue
-		}
-		out = append(out, Group{Name: name, Type: typ, Proxies: parseInlineList(fields["proxies"]), Raw: raw})
-	}
-	return out
-}
-
-// parseInlineList reads a flow-style YAML list `["a", "b"]`. Multi-line YAML
-// lists are not used by the panels we support for group member lists.
-func parseInlineList(s string) []string {
-	s = strings.TrimSpace(s)
-	if !strings.HasPrefix(s, "[") || !strings.HasSuffix(s, "]") {
-		return nil
-	}
-	inner := strings.TrimSpace(s[1 : len(s)-1])
-	if inner == "" {
-		return nil
-	}
-	var out []string
-	for _, part := range strings.Split(inner, ",") {
-		v := yamlUnquote(strings.TrimSpace(part))
-		if v != "" {
-			out = append(out, v)
-		}
-	}
-	return out
+	return out, true
 }
 
 // nodeFromClashItem normalises one collected item to the indentation our
@@ -460,28 +328,14 @@ func nodeFromClashItem(item []string, dashIndent int) (Node, bool) {
 	raw := strings.Join(norm, "\n")
 	fields := itemFields(raw, keyPad)
 	name := fields["name"]
-	server, portStr := fields["server"], fields["port"]
-	// WireGuard / AmneziaWG nodes put the dial address under `peers:` instead of
-	// at the proxy's top level. The raw YAML must stay untouched (mihomo expects
-	// that nesting), but the picker and TCP prober need server/port.
-	if server == "" || portStr == "" {
-		if ps, pp := peerServerPort(norm, keyPad); ps != "" {
-			if server == "" {
-				server = ps
-			}
-			if portStr == "" {
-				portStr = pp
-			}
-		}
-	}
-	if name == "" || server == "" {
+	if name == "" || fields["server"] == "" {
 		return Node{}, false
 	}
-	port, _ := strconv.Atoi(portStr)
+	port, _ := strconv.Atoi(fields["port"])
 	return Node{
 		Name:   name,
 		Type:   fields["type"],
-		Server: server,
+		Server: fields["server"],
 		Port:   port,
 		Raw:    raw,
 	}, true
@@ -573,42 +427,6 @@ func flowFields(s string) map[string]string {
 		out[k] = yamlUnquote(v)
 	}
 	return out
-}
-
-// peerServerPort finds the first `server:` / `port:` inside a nested `peers:`
-// list of a WireGuard-style proxy. Only lines indented deeper than the proxy's
-// own keys are considered, so an unrelated top-level key cannot be mistaken.
-func peerServerPort(norm []string, keyPad int) (string, string) {
-	inPeers := false
-	server, port := "", ""
-	for _, ln := range norm {
-		indent := len(ln) - len(strings.TrimLeft(ln, " "))
-		body := strings.TrimSpace(ln)
-		if indent <= keyPad {
-			inPeers = body == "peers:"
-			continue
-		}
-		if !inPeers {
-			continue
-		}
-		body = strings.TrimPrefix(body, "- ")
-		k, v, ok := strings.Cut(body, ":")
-		if !ok {
-			continue
-		}
-		v = yamlUnquote(strings.TrimSpace(v))
-		switch strings.TrimSpace(k) {
-		case "server":
-			if server == "" {
-				server = v
-			}
-		case "port":
-			if port == "" {
-				port = v
-			}
-		}
-	}
-	return server, port
 }
 
 // itemFields pulls the handful of scalar keys we need out of one YAML item.
