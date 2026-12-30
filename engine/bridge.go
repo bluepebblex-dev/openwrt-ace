@@ -556,12 +556,11 @@ func (s *bridgeSession) handle(m bridgeMsg) bool {
 			bridgeSend(bridgeEvent{Event: "stage", Text: fmt.Sprintf("订阅解析成功：%d 个节点，%d 个组，正在测速…", len(nodes), len(cfg.Groups))})
 			lat := subscription.Latencies(nodes, 3*time.Second, 12)
 			type row struct {
-				Name     string `json:"name"`
-				Type     string `json:"type"`
-				Server   string `json:"server"`
-				Port     int    `json:"port"`
-				Latency  int64  `json:"latency_ms"`
-				UDPProbe bool   `json:"udp_probe"`
+				Name    string `json:"name"`
+				Type    string `json:"type"`
+				Server  string `json:"server"`
+				Port    int    `json:"port"`
+				Latency int64  `json:"latency_ms"`
 			}
 			rows := make([]row, 0, len(nodes))
 			reachable := 0
@@ -570,12 +569,7 @@ func (s *bridgeSession) handle(m bridgeMsg) bool {
 				if ms > 0 {
 					reachable++
 				}
-				// WireGuard / AmneziaWG are UDP-only: a TCP dial to their
-				// port can never succeed, so reporting "timeout" would mark
-				// every wireguard node as broken. Flag them instead; mihomo
-				// health-checks them over UDP when the group actually runs.
-				udp := isUDPOnlyProxyType(n.Type)
-				rows = append(rows, row{Name: n.Name, Type: n.Type, Server: n.Server, Port: n.Port, Latency: ms, UDPProbe: udp})
+				rows = append(rows, row{Name: n.Name, Type: n.Type, Server: n.Server, Port: n.Port, Latency: ms})
 			}
 			// Best first: the picker's default is "fastest", and an unreachable
 			// node at the top of the list reads as if it were the best one.

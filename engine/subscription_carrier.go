@@ -285,11 +285,3 @@ func humanAge(d time.Duration) string {
 	}
 	return fmt.Sprintf("%d 小时前", int(d.Hours()))
 }
-
-// isUDPOnlyProxyType reports whether a proxy's transport is UDP-only, so a
-// TCP dial to its port cannot measure its reachability. WireGuard / AmneziaWG
-// fall here; mihomo health-checks them over UDP inside a url-test group.
-func isUDPOnlyProxyType(typ string) bool {
-	t := strings.ToLower(typ)
-	return strings.Contains(t, "wireguard") || strings.Contains(t, "wg")
-}
