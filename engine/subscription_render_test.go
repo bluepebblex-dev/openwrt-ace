@@ -236,3 +236,22 @@ rules:
 		t.Fatalf("expected explicit missing-group error, got %v", err)
 	}
 }
+
+
+// UDP-only node types must never be reported as "timed out" by the TCP probe.
+func TestUDPOnlyProxyType(t *testing.T) {
+	for _, tc := range []struct {
+		typ  string
+		want bool
+	}{
+		{"wireguard", true},
+		{"amneziawg", true},
+		{"masque", false},
+		{"openvpn", false},
+		{"ss", false},
+	} {
+		if got := isUDPOnlyProxyType(tc.typ); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.typ, got, tc.want)
+		}
+	}
+}
