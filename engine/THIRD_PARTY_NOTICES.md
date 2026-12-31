@@ -1,5 +1,11 @@
 # Third-party notices
 
+> Historical note: this engine tree descends from the XEHN Windows/macOS client
+> (`vernette/warpscout` + `lxn/walk`). The maintained product here is
+> [ACE for OpenWrt](../README.md), the router edition of
+> [GeorgeXie2333/usque-app](https://github.com/GeorgeXie2333/usque-app).
+> XEHN Windows builds and releases are not part of this repository.
+
 `warp-client` is this repository's own code. The portable ZIP additionally
 **bundles** two independent third-party executables under `core\`. Both are run
 as **separate processes and driven over local endpoints**:

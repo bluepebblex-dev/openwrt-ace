@@ -21,12 +21,6 @@
 
 > 本项目是 [usque-app](https://github.com/GeorgeXie2333/usque-app) 的 OpenWrt 路由器版，感谢上游作者与贡献者。需要 **Android / Windows / macOS / Linux** 版本请直接去 [上游 Releases](https://github.com/GeorgeXie2333/usque-app/releases) 下载；iOS 见 [usque-ios](https://github.com/huangyebiaoke/usque-ios)。详见[上游与致谢](#上游与致谢)。
 
-## 彩蛋与纪念章
-
-ACE 点亮地球之后还有烟花、片尾与双徽章（ACE 认证全球旅客 / Polaris 星图领航员），全部是路由器本地纪念品、零图片零音频、不联网校验。完整规则、星等公式与防刷机制见 [docs/ATLAS.md](docs/ATLAS.md)。
-
-<p align="center"><img src="docs/demo/atlas-eggs.gif" alt="全亮彩蛋连播" width="240"></p>
-
 ## 为什么是 ACE
 
 如果你在 OpenWrt 上折腾过代理插件，这几件事多半经历过：
@@ -459,6 +453,12 @@ openwrt-ace/
 **powered by ACE ♥️ & Polaris** ✨
 
 </div>
+
+## 彩蛋与纪念章
+
+ACE 点亮地球之后还有烟花、片尾与双徽章（ACE 认证全球旅客 / Polaris 星图领航员），全部是路由器本地纪念品、零图片零音频、不联网校验。完整规则、星等公式与防刷机制见 [docs/ATLAS.md](docs/ATLAS.md)。
+
+<p align="center"><img src="docs/demo/atlas-eggs.gif" alt="全亮彩蛋连播" width="240"></p>
 
 ## 上游与致谢
 

@@ -6,7 +6,7 @@
 
 > 别的插件告诉你「已连接」；ACE 点亮整颗地球之后，还给你放了一场烟花。
 
-<p align="center"><img src="docs/demo/atlas-eggs.gif" alt="彩蛋三层连播：地球右上角礼物 → 彩蛋卡三连点 → 全屏烟花聚字 → 电影片尾 THE END" width="300"></p>
+<p align="center"><img src="demo/atlas-eggs.gif" alt="彩蛋三层连播：地球右上角礼物 → 彩蛋卡三连点 → 全屏烟花聚字 → 电影片尾 THE END" width="300"></p>
 
 *三层连播真机录屏（片尾段加速 8×）：点 🎁 开彩蛋卡 → 连点三下礼物 → 烟花粒子聚成字 → 自动进入电影片尾。*
 
