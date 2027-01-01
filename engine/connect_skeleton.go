@@ -52,7 +52,10 @@ func emitStatusAndGuard(state clientState, opts options, proxyWarn, tunWarn bool
 	// is left to notice the moment the endpoint stops passing traffic. Whichever
 	// frontend started it, the session gets one watcher; ensureSessionGuard is
 	// idempotent. The settings page's "auto repair" switch is the one way out.
-	if !opts.noGuard {
+	// -hold is the exception: holdSession keeps this process alive as the
+	// supervisor's child and runs the guard in-process, so spawning a detached
+	// guard here would add a second Go runtime for the same session.
+	if !opts.noGuard && !opts.hold {
 		ensureSessionGuard(state)
 	}
 }

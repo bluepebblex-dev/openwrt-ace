@@ -1243,6 +1243,30 @@ func runHealthGuard(args []string) int {
 	return 0
 }
 
+// startEmbeddedHealthGuard runs the data-plane guard inside a long-lived
+// connect -hold process, instead of spawning a second copy of the binary.
+// Supervised targets (OpenWrt procd, systemd) already keep connect -hold alive
+// for the whole session, so a detached guard adds a second Go runtime (~19MB
+// RSS on a 32MB GOMEMLIMIT) for no extra resilience: both processes die and
+// restart together under the supervisor. The claim file still decides
+// ownership, so a status call or an older detached guard cannot end up with a
+// second repairer.
+func startEmbeddedHealthGuard(parent context.Context, opts options) {
+	if opts.mixedPort <= 0 {
+		opts.mixedPort = core.DefaultMixedPort
+	}
+	if opts.apiPort <= 0 {
+		opts.apiPort = core.DefaultAPIPort
+	}
+	ctx, cancel := context.WithCancel(parent)
+	go func() {
+		defer cancel()
+		if err := runHealthGuardCmd(ctx, opts); err != nil {
+			fmt.Fprintln(os.Stderr, "guard: "+err.Error())
+		}
+	}()
+}
+
 // ensureSessionGuard makes sure a connected session has exactly one watcher.
 // It is safe to call from anywhere that observes a session - a connect, a
 // status run, a GUI poll - because ownership is decided once, by the claim:
